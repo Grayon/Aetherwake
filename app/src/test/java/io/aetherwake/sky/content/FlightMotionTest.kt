@@ -6,6 +6,31 @@ import org.junit.Test
 
 /** SDK-independent motion checks. The variables refer to measured geometry in the saddle frame. */
 class FlightMotionTest {
+    @Test fun keelPullOutArchesNeckAndTailAndUnfoldsWingsBeforeTheDiveEnds() {
+        for(hz in listOf(24,60,72,90)) {
+            val m=FlightMotion()
+            val pose=passenger()
+            val dt=1f/hz
+            repeat(2*hz) { m.advance(dt,18f,0f,1f,0f,0f,-.4f) }
+            assertTrue(m.lean<-.38f && m.dive>.95f && m.beat<.05f)
+            // The environment is still in the dive when the mount starts its pull-out.
+            repeat(hz/4) { m.advance(dt,18f,1f,1f,0f,0f,.4f) }
+            pose.dragon(m)
+            assertTrue("Pitch rate at $hz Hz: ${m.pitchRate}",m.pitchRate in .8f..1.2f)
+            assertTrue(pose.joints[17].qx>.09f && pose.joints[12].qx<-.03f)
+            assertTrue(m.dive<.40f && m.beat>.20f)
+            val neck=pose.joints[17].qx
+            val tail=pose.joints[12].qx
+            m.advance(0f,18f,0f,0f,0f,0f,-.4f)
+            assertEquals(0f,m.pitchRate,0f)
+            pose.dragon(m)
+            assertEquals(neck,pose.joints[17].qx,0f)
+            assertEquals(tail,pose.joints[12].qx,0f)
+            repeat(hz) { m.advance(dt,18f,1f,1f,0f,0f,.4f) }
+            assertTrue(m.lean>.34f && m.dive<.01f && m.beat>.80f)
+        }
+    }
+
     @Test fun theMountLiftsItsHeadAtTheFirstSpoutOnlyDuringTheHarbourPass() {
         for (hz in listOf(24,72,90)) {
             val m=FlightMotion()

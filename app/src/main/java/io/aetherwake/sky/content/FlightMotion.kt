@@ -26,6 +26,11 @@ internal class FlightMotion {
         private set
     var lean=0f
         private set
+    var pitchRate=0f
+        private set
+    // Hold the last bend when the renderer samples a paused pose at zero rate.
+    var spineFlex=0f
+        private set
     var clock=0f
         private set
     var impulse=false
@@ -48,27 +53,36 @@ internal class FlightMotion {
                 rest:Float, roll:Float, pitch:Float, intent:Float=1.47f*sin(roll)) {
         impulse=false
         if(!primed) { bank=roll; beat=power; perch=rest; dive=diveAmount; primed=true }
-        if(dt<=0f) return
+        if(dt<=0f) {
+            pitchRate=0f
+            return
+        }
         clock+=dt
         // Propagate a turn down the animal with weighty biological lag (~0.55 s head to tail).
         // The signed cue excludes cinematic rolls and is stable across ±π.
         val cue=intent.coerceIn(-1f,1f)*(1f-rest)
-        lead+=(cue-lead)*(1f-exp(-dt*5.4f))
+        lead+=(cue-lead)*(1f-exp(-dt*7f))
         turn+=(lead-turn)*(1f-exp(-dt*3.4f))
         wake+=(turn-wake)*(1f-exp(-dt*2.3f))
         rudder+=(wake-rudder)*(1f-exp(-dt*1.8f))
         val delta=atan2(sin(roll-bank),cos(roll-bank))
         bankRate+=(delta.coerceIn(-.75f,.75f)*3.2f-bankRate)*(1-exp(-dt*4.5f))
         bank+=delta*(1-exp(-dt*4.0f))
-        lean+=(pitch.coerceIn(-1f,1f)-lean)*(1-exp(-dt*2.4f))
-        dive+=(diveAmount-dive)*(1-exp(-dt*4.2f))
+        // Filter the analytical rate of the lean response in radians per second.
+        val pitchError=pitch.coerceIn(-1f,1f)-lean
+        pitchRate=spineFlex+(2.4f*pitchError-spineFlex)*(1f-exp(-dt*5f))
+        spineFlex=pitchRate.coerceIn(-1f,1f)
+        lean+=pitchError*(1f-exp(-dt*2.4f))
+        val tuck=max(diveAmount,smoothStep(.08f,.50f,-lean))*(1f-smoothStep(-.06f,.16f,pitch))
+        dive+=(tuck-dive)*(1f-exp(-dt*4.2f))
         perch+=(rest-perch)*(1-exp(-dt*7f))
         val gust=.5f+.32f*sin(clock*1.72f)+.18f*sin(clock*.713f)
         // Short flurries of powered strokes interleaved with flat-wing soaring.
         // Hold wings steadier into a deep carve unless actively climbing.
-        val coast=smoothStep(.2f,.74f,gust+power*.47f)
+        val pull=smoothStep(0f,.5f,pitchRate)
+        val coast=smoothStep(.2f,.74f,gust+power*.47f+pull*.23f)
         val carveSoar=1f-.32f*smoothStep(.28f,.75f,abs(turn))*(1f-max(lean,0f).coerceIn(0f,1f))
-        val effort=(power*.92f+abs(bankRate)*.08f+max(lean,0f)*.35f)
+        val effort=(power*.92f+abs(bankRate)*.08f+max(lean,0f)*.35f+pull*.21f)
             .coerceIn(0f,1f)*(.22f+.78f*coast)*carveSoar*(1f-.86f*dive)
         beat+=(effort-beat)*(1-exp(-dt*2.8f))
         val f=(.37f+.48f*beat+.006f*speed.coerceIn(0f,20f)+.05f*sin(clock*.58f))

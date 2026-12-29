@@ -10,7 +10,13 @@ class GameWhaleCueTest {
         for(hz in listOf(24,25,47,50,60,61,72,90,0)) {
             val game=Game()
             val heard=mutableListOf<Float>()
-            game.onCue={ if(it==GameCue.WHALE)heard.add(game.time) }
+            game.onCue = { cue ->
+                if (cue == GameCue.WHALE) {
+                    assertTrue("Missing adult at ${game.time} s ($hz Hz)",
+                        game.objects.any { it.kind == GameKind.WHALE && it.slot == 0 })
+                    heard.add(game.time)
+                }
+            }
             game.start()
             val jitter=floatArrayOf(1f/25,1f/90,1f/47,1f/61,1f/72)
             var frame=0

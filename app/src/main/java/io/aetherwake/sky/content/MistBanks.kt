@@ -83,15 +83,19 @@ internal class MistBanks private constructor(parent:Entity,atlas:TextureResource
     }
 
     /** True suppresses the old large billboards, also during a close-up. */
-    fun update(g:Game,horizon:Int,lightFrame:Quat,bolt:Float,fires:HullFires):Boolean {
-        val use=!g.menu && (horizon in 1..8 || g.time>=780f)
+    fun update(g:Game,horizon:Int,lightFrame:Quat,bolt:Float,fires:HullFires,
+               goldenWeight:Float=if(horizon==3)1f else 0f,
+               morningWeight:Float=if(horizon==1)1f else 0f):Boolean {
+        val use=!g.menu && (horizon in 1..8 || g.time>=24f)
         if(!use) {
             root.show(false)
             return false
         }
         val sun=lightFrame.rotateVector(zAxis)
         val inv=1f/max(.35f,-sun.z)
-        val visible=frame.draw(g,horizon,sun.x*inv,sun.y*inv,bolt,fires,pack=upload.ready)
+        val sunForward=smoothStep(-.08f,.35f,-sun.z)
+        val visible=frame.draw(g,horizon,sun.x*inv,sun.y*inv,bolt,fires,pack=upload.ready,
+            sunForward=sunForward,goldenWeight=goldenWeight,morningWeight=morningWeight)
         root.show(visible)
         if(visible && !upload.submit(resource,writer)) {
             root.show(false)
@@ -393,7 +397,9 @@ internal class MistFrame {
         }
     }
 
-    fun draw(g:Game,sky:Int,sx:Float,sy:Float,bolt:Float,fires:HullFires,pack:Boolean=true):Boolean {
+    fun draw(g:Game,sky:Int,sx:Float,sy:Float,bolt:Float,fires:HullFires,pack:Boolean=true,
+             sunForward:Float=1f,goldenWeight:Float=if(sky==3)1f else 0f,
+             morningWeight:Float=if(sky==1)1f else 0f):Boolean {
         val t=g.time
         val fleet=t<25f
         val ocean=sky==5
@@ -419,12 +425,17 @@ internal class MistFrame {
             val dy=-cos(a)
             val reach=(if(ocean)1.76f else .67f)+.24f*cos(i*4.3f)
             val broad=.064f+.071f*(1f+cos(i*2.83f))
-            val energy=(.78f+.18f*cos(.47f*t+i*4.12f))*
-                when { ocean->.082f;rain->.105f+.044f*bolt;frost->.047f;night->.038f
-                    fleet->.042f;fire->.085f;eclipse->.049f;else->.097f }
-            val r=when { ocean->.089f;rain||night||eclipse->.32f;frost->.44f;else->1f }
-            val green=when { ocean->.60f;rain||night->.53f;eclipse->.67f;frost->.84f;fire||fleet->.36f;else->.754f }
-            val b=when { ocean||frost||night||eclipse->1f;rain->.78f;fire->.087f;fleet->.28f;else->.441f }
+            val baseEnergy=when { ocean->.082f;rain->.105f+.044f*bolt;frost->.047f;night->.038f
+                fleet->.042f;fire->.085f;eclipse->.049f;else->.097f }
+            val sunBoost=.068f*goldenWeight+.035f*morningWeight
+            val energy=sunForward*(.78f+.18f*cos(.47f*t+i*4.12f))*(baseEnergy+sunBoost)
+            val baseR=when { ocean->.089f;rain||night||eclipse->.32f;frost->.44f;else->1f }
+            val baseG=when { ocean->.60f;rain||night->.53f;eclipse->.67f;frost->.84f;fire||fleet->.36f;else->.754f }
+            val baseB=when { ocean||frost||night||eclipse->1f;rain->.78f;fire->.087f;fleet->.28f;else->.441f }
+            val warmMix=(goldenWeight+.5f*morningWeight).coerceIn(0f,1f)
+            val r=baseR+(1f-baseR)*warmMix
+            val green=baseG+(.81f-baseG)*warmMix
+            val b=baseB+(.44f-baseB)*warmMix
             for(j in 0 until ROWS)for(k in 0 until COLS) {
                 val u=j.toFloat()/(ROWS-1)
                 val v=k.toFloat()/(COLS-1)

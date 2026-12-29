@@ -1,11 +1,47 @@
 package io.aetherwake.sky.content
 
+import io.aetherwake.sky.Game
 import io.aetherwake.sky.GameKind
 import io.aetherwake.sky.GameObject
 import org.junit.Assert.*
 import org.junit.Test
 
 class RenderStateTest {
+    @Test fun retentionUsesProjectedLengthAndRetiresEveryOldSegmentOnMergeOrRemoval() {
+        val game = Game()
+        val chain = game.actor(GameKind.CHAIN, 0, .62f, 0f).apply {
+            place(0f, 24f, -560f)
+            z2 = z
+        }
+        val chord = ChainChord()
+        val chords = mutableListOf(chord)
+        val wakes = arrayOfNulls<GameObject>(2)
+        val sky = SkyEnvelope()
+        val retained = mutableListOf<Int>()
+        fun frame(objects: List<GameObject> = listOf(chain)): List<Int> {
+            retained.clear()
+            sky.update(game, .3f, -.4f, .1f)
+            retainActors(objects, wakes, chords, sky, .3f, -.4f, .1f) { retained.add(it) }
+            assertSame(chord, chords.single())
+            return retained
+        }
+
+        // The distant 24 m chord is shorter than 18 m in the rendered sky.
+        assertEquals(listOf(chain.id), frame())
+        assertTrue(chord.length in 0f..18f)
+        chain.z = -80f
+        chain.z2 = chain.z
+        val split = List(4) { -100_000 - chain.id * 4 - it }
+        assertEquals(split, frame())
+        assertEquals(24f, chord.length, 0f)
+        assertEquals(split, frame())
+        chain.y = 18f
+        assertEquals(listOf(chain.id), frame())
+        chain.y = 18.1f
+        assertEquals(split, frame())
+        assertTrue(frame(emptyList()).isEmpty())
+    }
+
     @Test fun retentionSkipsOnlyDynamicModelsAndFindsTheOriginalFirstWakePerWing() {
         val effects = setOf(GameKind.BOLT, GameKind.FIREBALL, GameKind.BURST, GameKind.WAKE, GameKind.BEAM)
         val objects = GameKind.entries.map { GameObject(it.ordinal + 200, it, 1f) }

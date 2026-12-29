@@ -30,24 +30,24 @@
 ### 核心亮点 · Highlights
 
 - **两幕十八章 · 35 分钟**　从夜港一路追至雷暴中心，随鲸群潜入青铜沉城，再从火山口攀上黑日当空的天穹。
-- **504 米巨鲲 · 1∶1 空间尺度**　从鲸背飞到眼前，成年鲲始终保持同一尺寸。离得最近时，整副龙翼只占眼角一隅。
-- **眼动追踪扫锁 · 自动齐射护航**　接入 PICO OS 6 原生眼动与手势追踪（凝视防抖 + 扫视零延迟 + 眨眼防掉锁 + 圆角胶囊凝视高亮），全视野导弹实时锁定，开启「自动齐射」可自动捕获并紧急拦截逼近弹体；支持坐站眼高平滑对齐与主菜单一键续飞存档章节。
+- **504 米巨鲲 · 物理铁索解救与 1∶1 空间尺度**　从鲸背飞到眼前，成年鲲始终保持同一尺寸并以符合巨物体量的沉稳速度巡航；四段式锻造悬链铁索将捕鲸舰队与巨鲲物理相连，逐一击破绞盘与多层护甲核心后铁索实时崩断坠落，最终由巨鲲自下方近距冲顶撞断旗舰。
+- **眼动追踪默认自动齐射 · 贴合深度锁定框与防误触操控**　接入 PICO OS 6 原生眼动与手势追踪（凝视防抖 + 扫视零延迟 + 眨眼防掉锁 + 精调锁定锥角），授权眼动后默认启用「自动齐射」；采用紧贴目标表面的立体锁定框与日出 HDR 辉光，并配备防误触低头控制栏与双手独立静置门控。
+- **三轴预判飞龙姿态 · 地平线恒稳 · 随时接管**　翼龙随航线前瞻主动滚转、俯仰爬升并联动颈脊翼尾姿态，同时保持眼前地平线水平以减轻晕动感。选「观看」随队巡航，按左手柄 **X** 就能接过缰绳。
 - **20 首原创管弦乐章 · 50 条音效 · 实时双耳声场**　Sound R2 保留了原版锁定、发射和巨鲲喷水声，命中与击破反馈提高 2 dB。基于 MIT KEMAR 测量数据的 HRTF 随转头实时更新，让你听出炮火和来弹的方位。
-- **地平线恒稳 · 随时接管**　翻滚留给翼龙，视野保持水平，尽量减轻晕动感。选「观看」随队巡航，按左手柄 **X** 就能接过缰绳。
-- **原生 PICO Spatial · 100% 离线**　Kotlin 源码与精修 1024px PBR 原创资产一同开源，安装后无需账号或下载。当前源码验证覆盖 **47 组测试套件，213/213 全部通过**。
+- **原生 PICO Spatial · 100% 离线**　Kotlin 源码与精修 1024px PBR 原创资产一同开源，安装后无需账号或下载。当前源码验证覆盖 **49 组测试套件，244/244 全部通过**。
 
 ---
 
 <a id="demo"></a>
 
-## 🎬 宣传视频 · 68s Launch Trailer (v2.3.0)
+## 🎬 宣传视频 · Launch Trailer (v2.4.0)
 
 <div align="center">
 
-[![逐鲸 · Aetherwake 官方实机宣传片动图预览（点击观看或下载 1080p 有声完整版）](vibelab/assets/trailer_preview.gif)](https://github.com/Grayon/Aetherwake/releases/download/v2.3.0/Aetherwake-Trailer.mp4)
+[![逐鲸 · Aetherwake 官方实机宣传片动图预览（点击观看或下载 1080p 有声完整版）](vibelab/assets/trailer_preview.gif)](https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-Trailer.mp4)
 
-**▶ [观看 / 下载 68 秒 1080p CRF-18 官方实机宣传视频（帧级音画同步 · vH2 空间音效 · MP4）](https://github.com/Grayon/Aetherwake/releases/download/v2.3.0/Aetherwake-Trailer.mp4)** · **[直接下载 v2.3.0 侧载安装包（APK）](https://github.com/Grayon/Aetherwake/releases/download/v2.3.0/Aetherwake-v2.3.0.apk)**  
-*（上方为宣传片精选镜头的压缩动图预览，点击动图或链接可打开 GitHub Release `v2.3.0` 中的 1080p 无 UI 实机有声视频与安装包）*
+**▶ [观看 / 下载 1080p 官方实机宣传视频（帧级音画同步 · Sound R2 空间音效 · MP4）](https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-Trailer.mp4)** · **[直接下载 v2.4.0 侧载安装包（APK）](https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-v2.4.0.apk)**  
+*（上方为宣传片精选镜头的压缩动图预览，点击动图或链接可打开 GitHub Release `v2.4.0` 中的 1080p 无 UI 实机有声视频与安装包）*
 
 </div>
 
@@ -191,9 +191,9 @@ pico-cli app launch io.aetherwake.sky --device '<serial>'
 
 ### 实测工程与性能指标 · Verified Quality Metrics
 
-| v2.3.0 发版记录 | 实测结果 |
+| v2.4.0 发版记录 | 实测结果 |
 | :--- | :--- |
-| JVM 自动化 | **47 组测试套件 / 213/213 全部通过**（含全视野导弹锁定、自动齐射零受击拦截、原创第 8 章北溟、全 18 章平滑现身与低头眼追光标去重测试）。在 24、72、90 Hz 三种步长下均[飞完十八章](app/src/test/java/io/aetherwake/sky/GameTest.kt) |
+| JVM 自动化 | **49 组测试套件 / 244/244 全部通过**（含物理四段悬链铁索解救编队、近距旗舰撞断演出、飞龙三轴预判姿态、全 18 章巨物速度校准、眼追默认自动齐射与低头防误触回归）。在 24、72、90 Hz 三种步长下均[飞完十八章](app/src/test/java/io/aetherwake/sky/GameTest.kt) |
 | [满载双耳音频](app/src/test/java/io/aetherwake/sky/content/AudioBudgetTest.kt) | 48 kHz，24 路移动 HRTF 声部与 2 路变速配乐，连续 1,536 块。每块 480 帧，渲染 p99 **`1.72 ms`**，0 块超出 10 ms 预算 |
 | [全程飞行模拟](app/src/test/java/io/aetherwake/sky/RouteBudgetTest.kt) | 90 Hz 步长，189,000 步，平均每步 **`3.999 µs`**，仅计输入读取与模拟 |
 | [Release APK 审计](docs/SHOWCASE.md) | **零 Material / 零 `PreviewActivity` / 3 DEX**，Material3 同为零，`flight.awfx` 与 `flight.awhr` 均未压缩 |
@@ -209,10 +209,10 @@ pico-cli app launch io.aetherwake.sky --device '<serial>'
 | 模块 | 实现与设计 |
 | :--- | :--- |
 | 全空间舞台 | [Main.kt](app/src/main/java/io/aetherwake/sky/Main.kt) 用 `DefaultStage` 与 `PicoTheme` 承载主场景。[HomeStage.kt](app/src/main/java/io/aetherwake/sky/content/HomeStage.kt) 管理生命周期，[Panels.kt](app/src/main/java/io/aetherwake/sky/content/Panels.kt) 将菜单、仪表、控制栏分置于三块 SpatialUI 面板 |
-| 飞行与输入 | [FlightSession.kt](app/src/main/java/io/aetherwake/sky/content/FlightSession.kt) 采集头显与手柄快照，[SweepAim.kt](app/src/main/java/io/aetherwake/sky/content/SweepAim.kt) 把拖动投影到瞄准平面。[Game.step()](app/src/main/java/io/aetherwake/sky/Game.kt) 只依赖输入与时间增量，可在 JVM 中重演整场飞行 |
-| 战役与战斗 | [GameRoute.kt](app/src/main/java/io/aetherwake/sky/GameRoute.kt) 调度舰队，[GameOcean.kt](app/src/main/java/io/aetherwake/sky/GameOcean.kt) 安排鲸群近遇，[GameSecondAct.kt](app/src/main/java/io/aetherwake/sky/GameSecondAct.kt) 以章内时间推进后十章。[GameCombat.kt](app/src/main/java/io/aetherwake/sky/GameCombat.kt) 让每枚导弹相隔 36 毫秒离翼 |
+| 飞行与输入 | [FlightSession.kt](app/src/main/java/io/aetherwake/sky/content/FlightSession.kt) 采集头显、眼动与手柄快照，[DeckInput.kt](app/src/main/java/io/aetherwake/sky/content/DeckInput.kt) 负责低头控制栏防误触与双手静置门控，[SweepAim.kt](app/src/main/java/io/aetherwake/sky/content/SweepAim.kt) 把拖动投影到瞄准平面。[Game.step()](app/src/main/java/io/aetherwake/sky/Game.kt) 只依赖输入与时间增量，可在 JVM 中重演整场飞行 |
+| 战役与战斗 | [GameConvoy.kt](app/src/main/java/io/aetherwake/sky/GameConvoy.kt) 与 [GameRoute.kt](app/src/main/java/io/aetherwake/sky/GameRoute.kt) 调度捕鲸牵引编队、铁索断落与多层 Boss，[GameOcean.kt](app/src/main/java/io/aetherwake/sky/GameOcean.kt) 安排鲸群近遇，[GameSecondAct.kt](app/src/main/java/io/aetherwake/sky/GameSecondAct.kt) 以章内时间推进后十章。[GameCombat.kt](app/src/main/java/io/aetherwake/sky/GameCombat.kt) 让每枚导弹相隔 36 毫秒离翼 |
 | 模型与动作 | [FlightWorld.kt](app/src/main/java/io/aetherwake/sky/content/FlightWorld.kt) 预载 58 个 GLB，按模型复用 ECS 实例。[GameKun.kt](app/src/main/java/io/aetherwake/sky/GameKun.kt) 以角膜表面定位近景，[Silk.kt](app/src/main/java/io/aetherwake/sky/content/Silk.kt) 每秒计算 96 次红巾的风力与约束 |
-| 天空与光影 | [SkyIrradiance.kt](app/src/main/java/io/aetherwake/sky/content/SkyIrradiance.kt) 预载 9 张 HDR 环境贴图。[Relighting.kt](app/src/main/java/io/aetherwake/sky/content/Relighting.kt) 切换角膜倒影与局部灯光，[LightField.kt](app/src/main/java/io/aetherwake/sky/content/LightField.kt) 描绘尾迹、雨幕与舰身火光 |
+| 天空与光影 | [SkyIrradiance.kt](app/src/main/java/io/aetherwake/sky/content/SkyIrradiance.kt) 预载 9 张 HDR 环境贴图，[SunBloom.kt](app/src/main/java/io/aetherwake/sky/content/SunBloom.kt) 提供日出 HDR 日光辉光。[Relighting.kt](app/src/main/java/io/aetherwake/sky/content/Relighting.kt) 切换角膜倒影与局部灯光，[LightField.kt](app/src/main/java/io/aetherwake/sky/content/LightField.kt) 描绘尾迹、雨幕与舰身火光 |
 | 乐章与声场 | [FlightAudio.kt](app/src/main/java/io/aetherwake/sky/content/FlightAudio.kt) 按航程调度配乐，[LockMusic.kt](app/src/main/java/io/aetherwake/sky/content/LockMusic.kt) 让锁定音跟随调性。[FlightEffects.kt](app/src/main/java/io/aetherwake/sky/content/FlightEffects.kt) 将乐章与空间音效交给 [StereoBus.kt](app/src/main/java/io/aetherwake/sky/content/StereoBus.kt) 联动限幅，经单个 48 kHz `AudioTrack` 输出 |
 
 ### 🧩 二次开发与扩展 · Extending & Secondary Development

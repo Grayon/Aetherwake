@@ -12,8 +12,8 @@ android {
         applicationId = "io.aetherwake.sky"
         minSdk = 35
         targetSdk = 35
-        versionCode = 6
-        versionName = "V2.3.1"
+        versionCode = 7
+        versionName = "2.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.add("arm64-v8a") }

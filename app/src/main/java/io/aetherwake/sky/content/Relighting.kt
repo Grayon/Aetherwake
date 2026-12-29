@@ -15,9 +15,12 @@ import kotlin.math.*
  * maps are shared by all instances, including both wings and the ship halves.
  */
 internal class Relighting(scene:Entity) {
-    private val cool=Color4(.473f,.692f,1f,1f)
-    private val meridian=Color4(.86f,.735f,.661f,1f)
-    private val sunset=Color4(1f,.521f,.263f,1f)
+    private class Swatch(val r:Float,val g:Float,val b:Float) {
+        val color=Color4(r,g,b,1f)
+    }
+    private val cool=Swatch(.473f,.692f,1f)
+    private val meridian=Swatch(.86f,.735f,.661f)
+    private val sunset=Swatch(1f,.521f,.263f)
     private val amber=Color4(1f,.483f,.154f,1f)
     private val flame=Color4(1f,.272f,.056f,1f)
     private val spark=Color4(.22f,.71f,1f,1f)
@@ -27,10 +30,10 @@ internal class Relighting(scene:Entity) {
     private val mast=scene.node("Rail lantern")
     private val flash=scene.node("Wake light")
     private val impact=scene.node("Blast reflection")
-    private val fill=DirectionalLightComponent(cool,1230f,false)
+    private val fill=DirectionalLightComponent(cool.color,1230f,false)
     // The rider, mount and the two membranes share one near shadow map.
     // The 410 m sky, translucent particles and deep scenery never cast into it.
-    private val rim=DirectionalLightComponent(sunset,2010f,true).apply {
+    private val rim=DirectionalLightComponent(sunset.color,2010f,true).apply {
         shadowProjectionType=ShadowProjectionType.Auto(maximumDistance=5.45f)
         shadowFaceCullingMode=ShadowFaceCullingMode.NONE
         shadowDepthBias=.003f
@@ -93,7 +96,23 @@ internal class Relighting(scene:Entity) {
 
     private var onPier=false
     private var glow=-1
+    private val fillRGB=VectorState()
+    private val rimRGB=VectorState()
+    private val riderTint=VectorState()
+    private val spanTint=VectorState()
+    private var fillPower=-1f
+    private var rimPower=-1f
+    private var sunBlendKey=-1
     private var sunKey=-1L
+        set(value) {
+            field=value
+            if(value==-1L) {
+                sunBlendKey=-1
+                // Newly dressed meshes need the current tint even if the sky is unchanged.
+                riderTint.invalidate()
+                spanTint.invalidate()
+            }
+        }
     private var coldImpact=false
     private val lampDirection=attitude(-2.78f,-.29f,0f)
     init {
@@ -242,6 +261,38 @@ internal class Relighting(scene:Entity) {
         replace(root)
     }
 
+    // Inline the scalar samples so neither endpoint needs a temporary colour.
+    private inline fun SkyPassage.blendLight(sample:(Int)->Float):Float {
+        val first=sample(skyPrimary)
+        return if(skySecondary>=0 && skyMix>.001f)first+(sample(skySecondary)-first)*skyMix else first
+    }
+
+    private fun updateFill(sky:SkyPassage,dock:Boolean,rain:Float) {
+        val weight=sky.blendLight { if(it==8)1f else 0f }
+        val base=1f-weight
+        val r=base*(if(dock)cool.r else (.62f+.098f*rain)*sky.redLight)+weight*meridian.r
+        val g=base*(if(dock)cool.g else (.81f+.025f*rain)*sky.greenLight)+weight*meridian.g
+        val b=base*(if(dock)cool.b else (.98f-.053f*rain)*sky.blueLight)+weight*meridian.b
+        fillRGB.write(r,g,b) {
+            fill.color=when {
+                weight==1f -> meridian.color
+                dock && weight==0f -> cool.color
+                else -> Color4(r,g,b,1f)
+            }
+        }
+    }
+
+    private fun updateRim(sky:SkyPassage,dock:Boolean,rain:Float) {
+        if(dock) {
+            rimRGB.write(sunset.r,sunset.g,sunset.b) { rim.color=sunset.color }
+            return
+        }
+        val r=sky.blendLight { when(it) { 7->.57f; 8->.798f; else->(1f-.188f*rain)*sky.redLight } }
+        val g=sky.blendLight { when(it) { 7->.861f; 8->.918f; else->(.748f+.179f*rain)*sky.greenLight } }
+        val b=sky.blendLight { when(it) { 7->1.14f; 8->1.01f; else->(.496f+.435f*rain)*sky.blueLight } }
+        rimRGB.write(r,g,b) { rim.color=Color4(r,g,b,1f) }
+    }
+
     fun update(g:Game,sky:SkyPassage,clock:Float,fires:HullFires) {
         val dock=sky.pierVisible
         if(dock!=onPier) {
@@ -308,45 +359,58 @@ internal class Relighting(scene:Entity) {
         val sun=(sky.daylight*36).roundToLong() + ((sky.redLight*16).roundToLong() shl 8) +
             ((sky.blueLight*16).roundToLong() shl 15) + ((sky.greenLight*16).roundToLong() shl 22) +
             ((eye*24).roundToLong() shl 29) + ((rain*16).roundToLong() shl 35) +
-            (sky.horizon.toLong() shl 40)+(if(prologue)1L shl 44 else 0L)+
+            (if(prologue)1L shl 44 else 0L)+
             ((sky.bolt*15).roundToLong() shl 45)+((eclipse*31).roundToLong() shl 50)+
             ((skyBounce*31).roundToLong() shl 56)
+        // The exposure key reaches bit 60. Keep both 4-bit indices and shell alpha separate.
+        val blendKey=sky.skyPrimary or ((sky.skySecondary+1) shl 4) or
+            ((sky.skyMix*255f).roundToInt() shl 8)
         val direction=if(dock && !prologue)lampDirection else sky.lightFrame
         backRotation.write(direction.x,direction.y,direction.z,direction.w) { back.pose.setQuaternion(direction) }
-        if(sunKey!=sun) {
+        if(sunKey!=sun || sunBlendKey!=blendKey) {
             val daylight=sky.daylight
-            fill.intensity=1230f*(if(dock)1.034f else (1.17f-.113f*rain+.19f*sky.bolt)*daylight)
-            rim.intensity=2010f*(when {
-                prologue->1.08f
-                dock->1.36f
-                sky.horizon==8 -> (1.91f+.29f*eye)*daylight
-                sky.horizon==1 || sky.horizon==3 -> (1.87f+.46f*eye)*daylight
-                else->(1.43f+.728f*rain+.394f*eye)*daylight
-            })
-            fill.color=fillColor(sky.horizon,dock,cool,meridian) {
-                Color4((.62f+.098f*rain)*sky.redLight,
-                    (.81f+.025f*rain)*sky.greenLight,(.98f-.053f*rain)*sky.blueLight,1f)
+            val fillLevel=1230f*(if(dock)1.034f else (1.17f-.113f*rain+.19f*sky.bolt)*daylight)
+            val rimLevel=when {
+                prologue->2010f*1.08f
+                dock->2010f*1.36f
+                else->2010f*daylight*sky.blendLight {
+                    when(it) {
+                        8->1.91f+.29f*eye
+                        3->2.18f+.46f*eye
+                        1->1.96f+.46f*eye
+                        else->1.43f+.728f*rain+.394f*eye
+                    }
+                }
             }
-            rim.color=when {
-                dock->sunset
-                sky.horizon==7 -> Color4(.57f,.861f,1.14f,1f)
-                sky.horizon==8 -> Color4(.798f,.918f,1.01f,1f)
-                else -> Color4((1-.188f*rain)*sky.redLight,
-                    (.748f+.179f*rain)*sky.greenLight,(.496f+.435f*rain)*sky.blueLight,1f)
+            if(fillPower!=fillLevel) {
+                fill.intensity=fillLevel
+                fillPower=fillLevel
             }
+            if(rimPower!=rimLevel) {
+                rim.intensity=rimLevel
+                rimPower=rimLevel
+            }
+            updateFill(sky,dock,rain)
+            updateRim(sky,dock,rain)
             val v=if(dock)1.47f else 1.37f*(.81f+.22f*daylight+.19f*eye)
             // As the head takes the sun, favour the cool sky bounce over the
             // warm key. Only the rider and membranes are in that shadow.
             val penumbra=eclipse*skyBounce
-            val tint=Color4(v*(1f-.226f*penumbra),v*(1f-.145f*penumbra),v*(1f+.034f*penumbra),1f)
-            val wingTint=if(prologue)Color4(v*.727f,v*.619f,v*.531f,1f)
-            else if(dock)Color4(v*.677f,v*.582f,v*.521f,1f) else {
-                val shadow=1f-.223f*rain-.19f*penumbra
-                Color4(v*.79f*shadow,v*.72f*shadow,v*.639f*shadow,1f)
+            riderTint.write(v,penumbra,0f) {
+                val tint=Color4(v*(1f-.226f*penumbra),v*(1f-.145f*penumbra),v*(1f+.034f*penumbra),1f)
+                for(i in rider.indices)rider[i].setBaseColor(tint)
             }
-            for(mat in rider)mat.setBaseColor(tint)
-            for(span in wings)for(mat in span)mat.setBaseColor(wingTint)
+            val shadow=1f-.223f*rain-.19f*penumbra
+            spanTint.write(v,if(dock)0f else shadow,if(prologue)1f else 0f) {
+                val tint=when {
+                    prologue -> Color4(v*.727f,v*.619f,v*.531f,1f)
+                    dock -> Color4(v*.677f,v*.582f,v*.521f,1f)
+                    else -> Color4(v*.79f*shadow,v*.72f*shadow,v*.639f*shadow,1f)
+                }
+                for(span in wings)for(i in span.indices)span[i].setBaseColor(tint)
+            }
             sunKey=sun
+            sunBlendKey=blendKey
         }
         reflections(g,dock,fires)
     }
@@ -366,27 +430,34 @@ internal class Relighting(scene:Entity) {
         // Scatter more amber through the thin, backlit bays, independently
         // for each span. Blood vessels, fingers and claws stay opaque.
         val through=rig.transmission(transmission,if(i==0)-1f else 1f)
-        val cool=sky.horizon==2 || sky.horizon==5 || sky.horizon==7
-        val source=when(sky.horizon) {
-            0->.16f
-            8->.257f
-            2->.098f+.12f*sky.bolt
-            5->.116f
-            3->.326f
-            else->.244f
+        val coolWeight=sky.blendLight { if(it==2 || it==5 || it==7)1f else 0f }
+        val source=sky.blendLight {
+            when(it) {
+                0->.16f
+                8->.257f
+                2->.098f+.12f*sky.bolt
+                5->.116f
+                3->.415f
+                1->.285f
+                else->.244f
+            }
         }
         val airborne=(.034f+.145f*g.eyePass+.089f*skyBounce+.034f*sky.bolt+
             source*through*(1f-.721f*eclipse))*sky.daylight
         val anchored=if(g.harbourPass).148f+.053f*through*(1f-eclipse) else .137f
         val glow=airborne+(anchored-airborne)*perch
         val r=glow*sky.redLight
-        val green=glow*(if(cool).504f else .332f)*sky.greenLight
-        val b=glow*(if(cool).217f else .099f)*sky.blueLight
-        val key=(r*211).roundToInt()+((green*384).roundToInt() shl 10)+((b*512).roundToInt() shl 20)
+        val green=glow*(.332f+(.504f-.332f)*coolWeight)*sky.greenLight
+        val b=glow*(.099f+(.217f-.099f)*coolWeight)*sky.blueLight
+        // Ten bits per channel, with finer steps for the weaker green and blue signals.
+        val key=(r*768f).roundToInt().coerceIn(0,1023) or
+            ((green*1536f).roundToInt().coerceIn(0,1023) shl 10) or
+            ((b*3072f).roundToInt().coerceIn(0,1023) shl 20)
         if(key==lastFilter[i])return
-        lastFilter[i]=key
         val filter=Color4(r,green,b,1f)
-        for(mat in wings[i])mat.setEmissiveColor(filter)
+        val span=wings[i]
+        for(j in span.indices)span[j].setEmissiveColor(filter)
+        lastFilter[i]=key
     }
 
     private fun reflection(node:Entity,light:PointLightComponent,patch:HullFires.Reflection) {

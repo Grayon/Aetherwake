@@ -2,8 +2,10 @@ package io.aetherwake.sky.content
 
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
+import com.pico.spatial.core.ecs.SortAsUIElementComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
+import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
@@ -34,6 +36,57 @@ internal fun attitude(yaw:Float,pitch:Float,roll:Float)=
     Quat(yAxis,yaw)*Quat(xAxis,pitch)*Quat(zAxis,roll)
 internal fun window(t:Float,a:Float,b:Float,c:Float,d:Float)=smoothStep(a,b,t)*smoothStep(d,c,t)
 
+/**
+ * Pure deterministic sky crossfade schedule across the entire 2,100 s campaign.
+ * Each transition spans 11–20 seconds of dual-shell crossfade and lighting interpolation.
+ */
+internal object SkyTimeline {
+    data class Blend(val primary:Int, val secondary:Int, val mix:Float) {
+        /** Dominant sky index for discrete lookups (IBL swap at exact midpoint mix = 0.5). */
+        val dominant:Int get() = if(secondary>=0 && mix>=.5f) secondary else primary
+    }
+
+    private data class Transition(val start:Float, val end:Float, val from:Int, val to:Int)
+
+    private val transitions = arrayOf(
+        Transition(24.5f, 44.5f, 0, 1), // vesper -> morning dawn climb (synced with launch bank)
+        Transition(146f, 164f, 1, 2),   // morning -> tempest storm entry
+        Transition(538f, 554f, 2, 3),   // tempest -> golden sunrise breakthrough
+        Transition(768f, 786f, 3, 0),   // golden -> vesper northern polar twilight
+        Transition(836f, 850f, 0, 2),   // vesper -> tempest polar blizzard
+        Transition(898f, 914f, 2, 4),   // tempest -> aurora polar clearing (continuous into Mirror Sea!)
+        Transition(1195f, 1206f, 4, 5), // aurora -> trench deep ocean plunge
+        Transition(1542f, 1558f, 5, 6), // trench -> volcano caldera breach
+        Transition(1762f, 1778f, 6, 7), // volcano -> corona upper sky climb
+        Transition(2022f, 2038f, 7, 8)  // corona -> meridian starlit return
+    )
+
+    fun sample(time:Float, phase:GamePhase):Blend {
+        if(phase==GamePhase.TITLE) return Blend(0, -1, 0f)
+        if(phase==GamePhase.WON) return Blend(8, -1, 0f)
+        if(phase==GamePhase.LOST) return Blend(2, -1, 0f)
+        for(tr in transitions) {
+            if(time<tr.start) return Blend(tr.from, -1, 0f)
+            if(time<=tr.end) {
+                val u=smoothStep(tr.start, tr.end, time)
+                return when {
+                    u<=.001f -> Blend(tr.from, -1, 0f)
+                    u>=.999f -> Blend(tr.to, -1, 0f)
+                    else -> Blend(tr.from, tr.to, u)
+                }
+            }
+        }
+        return Blend(8, -1, 0f)
+    }
+}
+
+// Inactive secondary skies always have zero mix. A sky can be arriving or receding.
+private fun SkyPassage.weightOf(index:Int):Float = when(index) {
+    skyPrimary -> 1f-skyMix
+    skySecondary -> skyMix
+    else -> 0f
+}
+
 internal class Pigment(entity:Entity,private val scale:Float=1f,label:String="",
                        private val ripples:List<TextureResource> = emptyList()) {
     private var ripple=-1
@@ -51,6 +104,7 @@ internal class Pigment(entity:Entity,private val scale:Float=1f,label:String="",
     private val lava=label=="cinder" || label=="cinder_far"
     private val glass=label=="bow" || label=="stern" || label=="drone" ||
         label=="dreadnought" || label=="dreadnought_far"
+    private val skyTinted=!bell && !vent && !lava && !glass
     private val flat=ArrayList<UnlitMaterial>(1)
     private val lit=ArrayList<PhysicallyBasedMaterial>(1)
     private fun collect(e:Entity) {
@@ -68,15 +122,14 @@ internal class Pigment(entity:Entity,private val scale:Float=1f,label:String="",
     }
     private var last=-1L
     private var atmosphere=-1L
-    fun shade(r:Float,g:Float,b:Float) {
-        val key=(r*61f).roundToLong()*65536+(g*61f).roundToLong()*256+(b*61f).roundToLong()
+    fun shade(r:Float,g:Float,b:Float,a:Float=1f) {
+        val key=(r*61f).roundToLong()*16777216L+(g*61f).roundToLong()*65536L+
+            (b*61f).roundToLong()*256L+(a*255f).roundToLong()
         if(key==last)return
         last=key
-        for(m in flat)m.setBaseColor(Color4(r,g,b,1f))
-        for(m in lit)m.setBaseColor(Color4(scale*r,scale*g,scale*b,1f))
+        for(i in flat.indices)flat[i].setBaseColor(Color4(r,g,b,a))
+        for(i in lit.indices)lit[i].setBaseColor(Color4(scale*r,scale*g,scale*b,a))
     }
-    // Scatter the sky into distant rough surfaces without colouring the
-    // nearby iris. The emissive input here is the additive in-scatter term.
     fun haze(depth:Float,sky:SkyPassage,time:Float,slot:Int,path:AerialLight?=null) {
         if(lit.isEmpty() || arsenal!=null)return
         val haze=path?.mist ?: smoothStep(4f,105f,depth)
@@ -89,22 +142,25 @@ internal class Pigment(entity:Entity,private val scale:Float=1f,label:String="",
             lava->.79f+.125f*sin(2.15f*time+.92f*slot)+.069f*sin(4.44f*time+slot)
             else->1f
         }
-        val key=((pulse*19f).roundToLong() shl 22)+(haze*65f).roundToLong()+(sky.horizon.toLong() shl 8)+
-            ((sky.daylight*13).roundToLong() shl 14)+((forward*haze*34).roundToLong() shl 30)
-        // Only nearby stone uses the moving pattern. Stagger the phase so
-        // passing towers see different waves and seldom rebind together.
+        // One byte each for haze, pulse, daylight and forward scatter. The next
+        // byte holds two sky indices, then six bits of mix and a separate wet flag.
+        var key=(haze*65f).roundToLong() or ((pulse*19f).roundToLong() shl 8)
+        if(submerged)key=key or (1L shl 48)
+        else if(skyTinted) {
+            key=key or ((sky.daylight*13f).roundToLong() shl 16) or
+                ((forward*haze*34f).roundToLong() shl 24) or
+                (sky.skyPrimary.toLong() shl 32) or ((sky.skySecondary+1).toLong() shl 36) or
+                ((sky.skyMix*63f).roundToLong() shl 40)
+        }
         if(ripples.isNotEmpty()) {
             val dry=ripples.lastIndex
             val frame=if(!submerged) dry else ((13.6f*time+7.384f*slot).toInt()%dry)
             if(ripple!=frame) {
-                for(m in lit)m.setEmissiveTexture(ripples[frame])
+                for(i in lit.indices)lit[i].setEmissiveTexture(ripples[frame])
                 ripple=frame
             }
         }
         if(atmosphere==key)return
-        // The glass and cornea have dedicated emission masks. Their very
-        // dark neutral floor adds a little skylight without washing out
-        // grooves near the eye or the relief around the cabin windows.
         val color=when {
             submerged -> {
                 val level=pulse*(1f-.737f*haze)
@@ -114,10 +170,13 @@ internal class Pigment(entity:Entity,private val scale:Float=1f,label:String="",
             iris -> {
                 val energy=.159f+.143f*sky.daylight
                 val veil=smoothStep(.46f,1f,haze)
-                if(sky.horizon==3) Color4(1.149f*energy+2.92f*veil,1.112f*energy+1.67f*veil,.93f*energy+1.08f*veil,1f)
-                else if(sky.horizon==8)Color4(1.28f*energy+.37f*veil,1.35f*energy+.62f*veil,
-                    1.39f*energy+.80f*veil,1f)
-                else Color4(.90f*energy+.84f*veil,1.16f*energy+1.34f*veil,1.06f*energy+1.76f*veil,1f)
+                val golden=sky.weightOf(3)
+                val meridian=sky.weightOf(8)
+                val base=1f-golden-meridian
+                Color4(
+                    base*(.90f*energy+.84f*veil)+golden*(1.149f*energy+2.92f*veil)+meridian*(1.28f*energy+.37f*veil),
+                    base*(1.16f*energy+1.34f*veil)+golden*(1.112f*energy+1.67f*veil)+meridian*(1.35f*energy+.62f*veil),
+                    base*(1.06f*energy+1.76f*veil)+golden*(.93f*energy+1.08f*veil)+meridian*(1.39f*energy+.80f*veil),1f)
             }
             bell -> {
                 val radiance=pulse*(1f-.74f*haze)
@@ -134,33 +193,78 @@ internal class Pigment(entity:Entity,private val scale:Float=1f,label:String="",
             glass -> Color4(1.27f+.62f*haze,.819f+.78f*haze,.472f+1.38f*haze,1f)
             else -> sky.aerial(haze,forward)
         }
-        for(m in lit)m.setEmissiveColor(color)
+        for(i in lit.indices)lit[i].setEmissiveColor(color)
         atmosphere=key
     }
 }
 
-/** Continuous low banks moving against distant ray-marched cloud layers. */
+/**
+ * Dual-shell sky dome crossfade and smooth continuous atmospheric lighting across all 18 chapters.
+ * Both primary (-16, 410 m) and incoming (-15, 404 m) sky domes render after opaque actors with
+ * depthTest=true and depthWrite=false so TBDR Hi-Z tiles never reject crossfade shells or SunBloom,
+ * while actors still occlude the sky and sunlight naturally.
+ */
 internal class SkyPassage(private val scene:Entity, private val spawn:(String,Entity)->Entity,
-                          blueHour:Entity,resources:FlightResources) {
+                          blueHour:Entity,private val resources:FlightResources) {
     companion object {
         val horizons=listOf("vesper","morning","tempest","golden","aurora","trench","volcano","corona","meridian")
     }
+    private fun dressSkyDome(root:Entity,sortBias:Float) {
+        fun makeTransparent(e:Entity) {
+            val model=e.components[ModelComponent::class.java]
+            if(model!=null) {
+                for((i,mat) in model.materials.toList().withIndex()) {
+                    if(mat is UnlitMaterial) {
+                        val tr=resources.own(UnlitMaterial.create(BlendingMode.TRANSPARENT)) { it.close() }.apply {
+                            setBaseColorTexture(mat.getBaseColorTexture())
+                            setDepthTest(true)
+                            setDepthWrite(false)
+                            setCullingMode(MaterialCullingMode.NONE)
+                        }
+                        model.materials[i]=tr
+                    }
+                }
+                // Render primary sky (-16) and secondary crossfade sky (-15) after opaque actors
+                // without writing depth so TBDR Hi-Z tiles never reject blendShells or SunBloom (-13.5),
+                // while still sorting behind CloudDischarge (-12), IceWater (-9), MistBanks (-8),
+                // CloudVeil (-3.6) and transparent UI AttachmentPanels (0). Markers write depth.
+                e.components.set(SortAsUIElementComponent(sortBias))
+            }
+            e.getChildren().forEach(::makeTransparent)
+        }
+        makeTransparent(root)
+        root.components.set(SortAsUIElementComponent(sortBias))
+    }
+
     private val shells=horizons.map { name ->
-        if(name==horizons.first())blueHour else scene.node(name).apply {
+        (if(name==horizons.first()) blueHour else scene.node(name).apply {
             spawn(name,this)
             pose.setScaleVector(Vector3(410f))
+            enabled=false
+        }).also { dressSkyDome(it,-16f) }
+    }
+    private val blendShells=horizons.map { name ->
+        scene.node("${name}_blend").apply {
+            spawn(name,this)
+            dressSkyDome(this,-15f)
+            pose.setScaleVector(Vector3(404f))
             enabled=false
         }
     }
     private val paint=shells.map(::Pigment)
+    private val blendPaint=blendShells.map(::Pigment)
     private val banks=List(26) {
-        spawn(if(it<13) "cirrus" else "squall",scene).also { it.enabled=false }
+        spawn(if(it<13) "cirrus" else "squall",scene).also {
+            dressSkyDome(it,-8f)
+            it.enabled=false
+        }
     }
     private val bankVisible=BooleanArray(banks.size)
     private var usedBanks=false
     private val discharge=StormDischarge()
     private val strike=DynamicSurface(resources,scene,"CloudDischarge",discharge.x.size,
         discharge.indices,240f,BlendingMode.ADD,sortBias=-12f).apply { entity.enabled=false }
+    private val sunBloom=SunBloom(scene,resources)
     private var interrupted=false
     private val mist=MistBanks.load(scene,resources)
     private val pier=scene.node("Mooring")
@@ -170,7 +274,6 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
     private val occupied=spawn("roost",pier)
     private val bare=spawn("landing",pier)
     private val passage=TernPassage()
-    // PICO enumerates skin components on the active tree during binding.
     private val terns=scene.node("Terns")
     private val flock=spawn("terns",terns)
     private val flockRig=resources.own(CreatureRig(flock,"terns"),CreatureRig::resetPose).also { terns.enabled=false }
@@ -178,11 +281,16 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
     private val crossing=CloudCrossing()
     private val veil=DynamicSurface(resources,scene,"CloudVeil",CloudCrossing.POINTS,
         DynamicSurface.grid(CloudCrossing.COLS,CloudCrossing.ROWS),12f,BlendingMode.TRANSPARENT,sortBias=-3.6f)
-    private var obscuring=false
+        .apply { material.setDepthTest(true) }
+    private var primarySky=0
+    private var secondarySky=-1
+    private var blendWeight=0f
     private var sky=0
     val horizon get()=sky
-    // Directions correspond to the spherical scattering integrator's +Z
-    // convention. In the Stage -Z is forward and the light travels towards us.
+    val skyPrimary get()=primarySky
+    val skySecondary get()=secondarySky
+    val skyMix get()=blendWeight
+
     private fun incoming(x:Float,y:Float)=attitude(atan2(x,-1f),-atan2(y,sqrt(1f+x*x)),0f)
     private val source=arrayOf(incoming(-.107f,-.081f),incoming(.54f,.215f),incoming(-.46f,.39f),
         incoming(.13f,.123f),incoming(-.78f,.225f),incoming(.37f,.68f),incoming(-.571f,.286f),
@@ -193,21 +301,99 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
         private set
     var sunlight=lightFrame.rotateVector(zAxis)
         private set
+    var primarySun=sunlight
+        private set
+    var secondarySun=sunlight
+        private set
+
+    // Each horizon has a diffuse colour and a linear forward-scatter term.
+    private class Scatter(val r:Float,val g:Float,val b:Float,
+                          val dr:Float=0f,val dg:Float=0f,val db:Float=0f) {
+        fun red(f:Float)=r+dr*f
+        fun green(f:Float)=g+dg*f
+        fun blue(f:Float)=b+db*f
+    }
+    private val scatter=arrayOf(
+        Scatter(.022f,.044f,.105f,.072f,.032f),
+        Scatter(.167f,.265f,.372f,.279f,.103f,-.137f),
+        Scatter(.017f,.041f,.071f,.032f,.051f,.059f),
+        Scatter(.284f,.156f,.23f,.259f,.143f,-.042f),
+        Scatter(.047f,.107f,.147f,.091f,.059f,.045f),
+        Scatter(.0026f,.022f,.033f),
+        Scatter(.106f,.039f,.023f),
+        Scatter(.028f,.068f,.128f),
+        Scatter(.046f,.067f,.109f)
+    )
+
     fun aerial(haze:Float,forward:Float):Color4 {
         val a=haze*daylight
-        return when(sky) {
-            8 -> Color4(.046f*a,.067f*a,.109f*a,1f)
-            0 -> Color4((.022f+.072f*forward)*a,(.044f+.032f*forward)*a,.105f*a,1f)
-            1 -> Color4((.167f+.279f*forward)*a,(.265f+.103f*forward)*a,(.372f-.137f*forward)*a,1f)
-            2 -> Color4((.017f+.032f*forward)*a,(.041f+.051f*forward)*a,(.071f+.059f*forward)*a,1f)
-            3 -> Color4((.284f+.259f*forward)*a,(.156f+.143f*forward)*a,(.23f-.042f*forward)*a,1f)
-            4 -> Color4((.047f+.091f*forward)*a,(.107f+.059f*forward)*a,(.147f+.045f*forward)*a,1f)
-            5 -> Color4(.0026f*a,.022f*a,.033f*a,1f)
-            6 -> Color4(.106f*a,.039f*a,.023f*a,1f)
-            7 -> Color4(.028f*a,.068f*a,.128f*a,1f)
-            else -> Color4(.143f*a,.154f*a,.171f*a,1f)
+        val first=scatter[primarySky]
+        var r=first.red(forward)
+        var g=first.green(forward)
+        var b=first.blue(forward)
+        if(secondarySky>=0 && blendWeight>.001f) {
+            val next=scatter[secondarySky]
+            r+=(next.red(forward)-r)*blendWeight
+            g+=(next.green(forward)-g)*blendWeight
+            b+=(next.blue(forward)-b)*blendWeight
+        }
+        return Color4(r*a,g*a,b*a,1f)
+    }
+
+    private fun nlerp(a:Quat,b:Quat,t:Float):Quat {
+        val dot=a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w
+        val s=if(dot<0f)-1f else 1f
+        val x=a.x+(s*b.x-a.x)*t
+        val y=a.y+(s*b.y-a.y)*t
+        val z=a.z+(s*b.z-a.z)*t
+        val w=a.w+(s*b.w-a.w)*t
+        val inv=1f/sqrt(x*x+y*y+z*z+w*w).coerceAtLeast(1e-6f)
+        return Quat(x*inv,y*inv,z*inv,w*inv)
+    }
+
+    private fun skyLightFor(index:Int,t:Float,bolt:Float,deep:Float):Float = when(index) {
+        8 -> .93f
+        7 -> .978f+.029f*sin(.38f*t)
+        6 -> .897f+.044f*cos(t*1.57f)
+        5 -> .88f+.1f*cos(.49f*t)
+        4 -> .91f
+        3 -> 1.15f
+        2 -> 1.12f+bolt*.89f
+        1 -> 1.19f-deep*.28f
+        else -> 1.038f
+    }
+
+    private fun gradeFor(index:Int,storm:Float,dawn:Float,bolt:Float,shaft:Float,flash:Float,
+                         sunsetGlow:Float,out:FloatArray) {
+        when(index) {
+            4 -> { out[0]=.76f; out[1]=.98f; out[2]=1.13f; out[3]=.93f+.07f*shaft }
+            5 -> { out[0]=.37f+.047f*shaft; out[1]=.93f; out[2]=1.1f; out[3]=.72f+.134f*shaft }
+            6 -> { out[0]=1.154f; out[1]=.879f; out[2]=.749f; out[3]=.846f+.08f*flash }
+            7 -> { out[0]=1.043f; out[1]=.978f; out[2]=1.07f; out[3]=.92f+.031f*flash }
+            8 -> { out[0]=.968f; out[1]=1.01f; out[2]=1.021f; out[3]=.941f+.034f*shaft }
+            else -> {
+                out[0]=1f-.008f*storm+.12f*sunsetGlow
+                out[1]=1f+.019f*storm-.08f*sunsetGlow
+                out[2]=1f+.009f*storm-.18f*sunsetGlow
+                out[3]=(.62f+.38f*dawn)*(1f-.18f*storm)+.42f*bolt
+            }
         }
     }
+
+    private fun pitchFor(index:Int,t:Float,dive:Float):Float = when(index) {
+        0 -> .035f+.34f*dive
+        1 -> .038f+.051f*sin(t*.58f)
+        2 -> -.045f+.11f*sin(t*.34f)
+        4 -> .011f*sin(.37f*t)+.12f*dive
+        5 -> .018f*cos(.19f*t)+.102f*dive
+        6 -> .027f*sin(.19f*t)+.096f*dive
+        7 -> -.023f-.111f*smoothStep(1840f,1880f,t)+.017f*sin(.11f*t)
+        8 -> -.027f-.19f*window(t,2060f,2080f,2086f,2098f)
+        else -> .024f+.18f*window(t,548f,553f,564f,575f)+.044f*sin(t*.117f)
+    }
+
+    private val g0=FloatArray(4)
+    private val g1=FloatArray(4)
     private var age=0f
     private var transit=0f
     var bolt=0f
@@ -229,8 +415,6 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
         private set
     var farLamp=Vector3.ZERO
         private set
-    private var ox=0f
-    private var oy=0f
 
     fun update(g:Game,dt:Float,lumi:LightField,head:Vector3?) {
         age+=dt
@@ -241,22 +425,18 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
         pier.show(dock)
         pierVisible=dock
         if(dock) {
-            // The baked projection shares the deck UVs. Swap the two
-            // surfaces only as the rider pushes off after the pass.
             val anchored=menu||t<24f
-            // Only the across-harbour view looks beneath the cap beams.
-            pillars.show(g.harbourPass)
+            pillars.show(t in 11.4f..26.5f)
             occupied.show(anchored)
             bare.show(!anchored)
-            val f=smoothStep(0f,14f,t)
             val launch=smoothStep(24f,27.7f,t)
             val mount=g.dragon
-            px=if(anchored)mount.x else GameFlight.dockX(f)
-            // The joists take the launch load just before the feet leave.
-            val yieldY=.008f*window(t,23.62f,24.12f,24.30f,25.45f)
-            py=(if(anchored)mount.y else GameFlight.dockY(f))-GameFlight.TOE_DROP*GameFlight.DOCK_SIZE*.5f-launch*1.2f-yieldY
-            pz=if(anchored)mount.z else GameFlight.dockZ(f)+launch*5.4f
-            val yaw=if(anchored)mount.yaw else GameFlight.dockYaw(f)
+            // The settled mount and the launch frame coincide at 24 s, including the toe pivot.
+            px=if(anchored)mount.x else GameFlight.dockX(1f)
+            val deckY=if(anchored)mount.y else GameFlight.dockY(1f)-launch*1.35f-GameFlight.deckYield(t)
+            py=deckY-GameFlight.TOE_DROP*GameFlight.DOCK_SIZE*.5f
+            pz=if(anchored)mount.z else GameFlight.dockZ(1f)+launch*5.8f
+            val yaw=if(anchored)mount.yaw else GameFlight.dockYaw(1f)
             val rot=Quat(yAxis,yaw-GameFlight.dockYaw(0f))
             val deck=Vector3(px,py,pz)+rot.rotateVector(Vector3(0f,0f,-.095f))
             pier.pose.setPosition(deck).setQuaternion(rot)
@@ -271,109 +451,89 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
             with(farLamp){ lumi.flame(x,y,z+.055f,.36f,p) }
             with(nearLamp){ lumi.flame(x,y,z+.063f,.29f,p) }
         }
+
         val storm=g.storm
         val dawn=g.dawn
         val flight=!menu&&!portrait
-        val cut=when {
-            menu->0
-            portrait->if(g.phase==GamePhase.WON)8 else 2
-            t>=2030f->8
-            t>=1770f->7
-            t>=1550f->6
-            t>=1200f->5
-            t>=905f->4
-            t>=844f->2
-            t>=780f->0
-            g.harbourPass->3
-            t in 99f..105f->3
-            t in 546.88f..<780f->3
-            t in 539f..<546.88f->2
-            dawn<.5f->0
-            storm>=.5f->2
-            else->1
+        val blend=SkyTimeline.sample(t,g.phase)
+        if(primarySky!=blend.primary) {
+            shells[primarySky].enabled=false
+            primarySky=blend.primary
+            shells[primarySky].enabled=true
         }
-        if(sky!=cut) {
-            shells[sky].enabled=false
-            sky=cut
-            shells[sky].enabled=true
+        val nextSec=if(blend.secondary>=0 && blend.mix>.001f) blend.secondary else -1
+        if(secondarySky!=nextSec) {
+            if(secondarySky>=0) blendShells[secondarySky].enabled=false
+            secondarySky=nextSec
+            if(secondarySky>=0) blendShells[secondarySky].enabled=true
         }
-        val whenNear=window(t,13.48f,13.99f,14.05f,14.72f)+window(t,23.53f,23.99f,24.02f,24.6f)
-        val breakCloud=CloudCrossing.rising(t)
-        val deep=window(t,152.9f,155.46f,155.64f,158.52f)
-        val early=window(t,34.46f,36.97f,37.12f,39.92f)
-        // A short cut through the arch's sunlit cloud hides the two shell
-        // changes. Clear the view before the next flock enters locking range.
-        val canyon=window(t,98.32f,98.93f,99.06f,99.83f)+window(t,104.26f,104.94f,105.07f,105.68f)
-        val sunset=window(t,98.14f,99f,104.8f,105.67f)
-        val polarBridges=window(t,778.8f,779.92f,780.12f,781.3f)+
-            window(t,842.8f,843.92f,844.12f,845.3f)+
-            window(t,903.8f,904.92f,905.12f,906.3f)
-        val impact=window(t,489.34f,489.56f,489.63f,490.88f)
-        // Bridges occur as the flight breaks a cloud deck, dives below the
-        // surface, or ascends out of a shaft. No camera roll or snapping yaw.
-        val ice=window(t,993.4f,996.92f,997.15f,1001.3f)
-        val submerge=window(t,1198.37f,1199.96f,1200.12f,1203.3f)
-        val eruption=window(t,1547f,1549.92f,1550.1f,1553.9f)
-        val climb=window(t,1768.27f,1769.94f,1770.12f,1771.86f)
-        val ash=window(t,2026f,2029.93f,2030.12f,2034.1f)
+        blendWeight=if(secondarySky>=0) blend.mix else 0f
+        sky=blend.dominant
+
         val tStorm=(t+1.35f)%9.63f
         bolt=if(flight) storm*(window(tStorm,0f,.084f,.128f,.47f)+
             .38f*window(tStorm,.52f,.57f,.62f,.91f)) else 0f
-        val fleet=window(t,13.91f,14.24f,23.77f,24.05f)
-        val skyLight=when(sky){
-            8->.93f
-            7->.978f+.029f*sin(.38f*t)
-            6->.897f+.044f*cos(t*1.57f)
-            5->.88f+.1f*cos(.49f*t)
-            4->.91f
-            3->if(g.harbourPass).759f else 1.069f
-            2->1.12f+bolt*.89f
-            1->1.147f-deep*.565f
-            else->1.038f
+
+        // Subtle warm pre-dawn glow during the harbour sighting (12..25 s) and sunlit arch vista (96..110 s)
+        // WITHOUT swapping sky domes or flashing curtains.
+        val harbourWarm=window(t,11.6f,14.5f,23.2f,26.0f)
+        val archWarm=window(t,95.5f,99f,106.5f,112.5f)
+        val deep=window(t,146f,156f,160f,168f)
+
+        val l0=skyLightFor(primarySky,t,bolt,deep)
+        paint[primarySky].shade(
+            l0*(1f+.038f*storm+.14f*harbourWarm+.10f*archWarm),
+            l0*(1f+.018f*storm+.04f*harbourWarm-.06f*archWarm),
+            l0*(1f-.018f*storm-.10f*harbourWarm-.16f*archWarm),
+            1f
+        )
+        if(secondarySky>=0) {
+            val l1=skyLightFor(secondarySky,t,bolt,deep)
+            blendPaint[secondarySky].shade(
+                l1*(1f+.038f*storm),
+                l1*(1f+.018f*storm),
+                l1*(1f-.018f*storm),
+                blendWeight
+            )
         }
-        paint[sky].shade(skyLight*(1+.038f*storm+.12f*sunset),
-            skyLight*(1+.018f*storm-.355f*sunset-.108f*fleet),skyLight*(1-.018f*storm-.598f*sunset-.085f*fleet))
-        daylight=(.62f+.38f*dawn)*(1-.18f*storm)+.42f*bolt
-        // Baked vertex shading gives the volume, a shared light grade makes every
-        // material respond to the same shafts, underwater attenuation and eruptions.
+
         val shaft=sin(.86f*t+.42f*sin(t*2.7f))
         val flash=sin(.91f*t)+.48f*sin(t*2.72f)+.29f*cos(t*4.73f)
-        when(sky) {
-            4 -> {redLight=.76f; greenLight=.98f; blueLight=1.13f; daylight=.93f+.07f*shaft}
-            5 -> {redLight=.37f+.047f*shaft; greenLight=.93f; blueLight=1.1f; daylight=.72f+.134f*shaft}
-            6 -> {redLight=1.154f; greenLight=.879f; blueLight=.749f; daylight=.846f+.08f*flash}
-            7 -> {redLight=1.043f; greenLight=.978f; blueLight=1.07f; daylight=.92f+.031f*flash}
-            8 -> {redLight=.968f; greenLight=1.01f; blueLight=1.021f; daylight=.941f+.034f*shaft}
-            else -> {
-                redLight=1-.008f*storm+.16f*sunset
-                greenLight=1+.019f*storm-.15f*sunset
-                blueLight=1+.009f*storm-.34f*sunset
-            }
+        gradeFor(primarySky,storm,dawn,bolt,shaft,flash,archWarm,g0)
+        if(secondarySky>=0) {
+            gradeFor(secondarySky,storm,dawn,bolt,shaft,flash,archWarm,g1)
+            val m=blendWeight
+            redLight=g0[0]+(g1[0]-g0[0])*m
+            greenLight=g0[1]+(g1[1]-g0[1])*m
+            blueLight=g0[2]+(g1[2]-g0[2])*m
+            daylight=g0[3]+(g1[3]-g0[3])*m
+        } else {
+            redLight=g0[0]; greenLight=g0[1]; blueLight=g0[2]; daylight=g0[3]
         }
-        // Keep the viewer inertial; sky yaw integrates only from the authored flight course
-        // so distant peaks and sun pan opposite the dragon's bank and hold still on straight legs.
-        val yaw=when(sky) {
-            0->.028f*sin(.048f*age)+if(flight && t>=780f)g.courseHeading else 0f
-            1,2,4,5,6->g.courseHeading
-            7->g.courseHeading*smoothStep(1880f,1830f,t)
-            8->-.026f*(t-2030f)
-            else->.14f+.59f*sunset+if(g.harbourPass) 0f else g.courseHeading*.4f
-        }
-        val pitch=when(sky) {
-            0->.035f+.34f*g.dive
-            1->.038f+.051f*sin(t*.58f)
-            2->-.045f+.11f*sin(t*.34f)
-            4->.011f*sin(.37f*t)+.12f*g.dive
-            5->.018f*cos(.19f*t)+.102f*g.dive
-            6->.027f*sin(.19f*t)+.096f*g.dive
-            7->-.023f-.111f*smoothStep(1840f,1880f,t)+.017f*sin(.11f*t)
-            8->-.027f-.19f*window(t,2060f,2080f,2086f,2098f)
-            else->.024f+.18f*window(t,548f,553f,564f,575f)+.044f*sin(t*.117f)
-        }
+
+        // Single continuous sky heading driven directly by g.courseHeading — zero yaw snaps!
+        val idleDrift=if(menu).028f*sin(.048f*age) else 0f
+        val starDrift=if(flight && t>=2022f) -.024f*(t-2022f)*smoothStep(2022f,2038f,t) else 0f
+        val yaw=idleDrift+g.courseHeading+starDrift
+        val p0=pitchFor(primarySky,t,g.dive)
+        val pitch=if(secondarySky>=0) p0+(pitchFor(secondarySky,t,g.dive)-p0)*blendWeight else p0
         orientation=attitude(yaw,pitch,0f)
-        shells[sky].pose.setQuaternion(orientation)
-        lightFrame=orientation*source[sky]
+        shells[primarySky].pose.setQuaternion(orientation)
+        if(secondarySky>=0) blendShells[secondarySky].pose.setQuaternion(orientation)
+
+        val f0=orientation*source[primarySky]
+        primarySun=f0.rotateVector(zAxis)
+        if(secondarySky>=0) {
+            val f1=orientation*source[secondarySky]
+            secondarySun=f1.rotateVector(zAxis)
+            lightFrame=nlerp(f0,f1,blendWeight)
+        } else {
+            secondarySun=primarySun
+            lightFrame=f0
+        }
         sunlight=lightFrame.rotateVector(zAxis)
+        sunBloom.update(g,this)
+
         val crossingBirds=passage.update(g)
         terns.show(crossingBirds)
         if(crossingBirds) {
@@ -381,12 +541,11 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
                 .setQuaternion(attitude(passage.yaw,passage.pitch,passage.roll))
                 .setScaleVector(Vector3(passage.scale))
             flockRig.terns(passage)
-            val light=(.56f+.44f*daylight)*(if(sky==3)1.16f else 1f)
+            val light=(.56f+.44f*daylight)*(1f+.16f*weightOf(3))
             plumage.shade(light*redLight,light*greenLight,light*blueLight)
         }
-        val layered=mist?.update(g,sky,lightFrame,bolt,lumi.fires)==true
+        val layered=mist?.update(g,sky,lightFrame,bolt,lumi.fires,weightOf(3),weightOf(1))==true
         if(discharge.update(t,tStorm,bolt,g.aimX*Game.SLOPE_X,g.aimY*Game.SLOPE_Y,flight && storm>0f)) {
-            // A busy upload slot must not turn one continuous pulse into a strobe.
             strike.entity.show(!interrupted)
             val accepted=strike.flush {
                 with(discharge) {
@@ -404,8 +563,6 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
         }
         transit=(transit+dt*if(flight) (1.4f+g.speed*.78f) else .3f)%130f
         val fallback=!layered && flight && t>26f && !g.showReport && sky!=5
-        // The bank owner is the only writer. Clear once after the fallback
-        // and avoid asking the engine about 26 dormant billboards thereafter.
         if(fallback || usedBanks) banks.forEachIndexed { n,e ->
             val i=n%13
             val u=(transit+i*10f)%130f
@@ -432,27 +589,20 @@ internal class SkyPassage(private val scene:Entity, private val spawn:(String,En
             }
         }
         usedBanks=fallback
+
+        // Smooth dawn breaking as we climb off the harbour pier into the canyon pass (24..44 s).
         val red=g.lastHurt*.20f
-        val white=max(max(breakCloud,polarBridges),ice)
-        val amber=max(max(early,canyon),max(impact*.39f,max(eruption,climb)))
-        val black=max(max(whenNear,deep),max(ash,submerge))
-        val fade=if(flight) max(max(white,amber),max(black,red)) else 0f
+        val breakCloud=CloudCrossing.rising(t)*.18f
+        val impact=window(t,489.34f,489.56f,489.63f,490.88f)*.18f
+        val submerge=window(t,1198.5f,1199.95f,1200.15f,1202.8f)*.28f
+        val fade=if(flight) max(max(breakCloud,impact),max(submerge,red)) else 0f
         veil.entity.show(fade>.002f)
         if(fade>.002f) {
             val medium=when(fade) {
                 red -> CloudCrossing.Medium.HIT
-                black -> if(submerge>.001f)CloudCrossing.Medium.WATER else CloudCrossing.Medium.NIGHT
-                amber -> CloudCrossing.Medium.WARM
+                submerge -> CloudCrossing.Medium.WATER
+                impact -> CloudCrossing.Medium.WARM
                 else -> CloudCrossing.Medium.COLD
-            }
-            // The tail and scarf can reach farther back than the centre of
-            // the passing bank. Integrate the front mist over these too.
-            // Render before the two UI planes (the deck is 2.65m from the
-            // eye) so transparent controls cannot punch holes through it.
-            val full=medium!=CloudCrossing.Medium.HIT
-            if(full!=obscuring) {
-                veil.material.setDepthTest(!full)
-                obscuring=full
             }
             val accepted=veil.flush {
                 crossing.update(t,fade,medium)

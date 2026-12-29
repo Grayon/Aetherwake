@@ -26,6 +26,16 @@ class Game {
     }
     private val world = ArrayList<GameObject>(72)
     val objects: List<GameObject> get() = world
+
+    /** Searches on the frame path avoid allocating a predicate or a List iterator. */
+    internal inline fun firstObject(matches: (GameObject) -> Boolean): GameObject? {
+        for (i in world.indices) {
+            val obj = world[i]
+            if (matches(obj)) return obj
+        }
+        return null
+    }
+
     private val tracks = Array(GameKind.entries.size) { arrayOfNulls<GameObject>(48) }
     private var id = 0
     private var frame = 0
@@ -54,7 +64,7 @@ class Game {
     val chapterTime get() = time - chapter.start
     val progress get() = if (phase == TITLE) 0f else time / DURATION
     val showReport get() = false
-    val harbourPass get() = !menu && time in 14f..<24f
+    val harbourPass get() = !menu && time >= 12.2f && time < 19.6f
     val cinematic get() = time < 42f || time in 264f..277f || time in 483f..494.8f ||
         (time in 533f..620f && (!listening || time in 590f..609f)) ||
         time in 734f..780f || time in 970f..1006f || time in 1543f..1553f ||
@@ -94,6 +104,22 @@ class Game {
     /** Gently integrated heading offset in radians for sky-dome parallax during turns. */
     var courseHeading = 0f
         internal set
+    /** Active 3D convoy camera coupling during the Act 1 whale rescue (158..562 s). */
+    internal var convoyActive = false
+    internal var convoyHeading = 0f
+    internal var convoyTurn = 0f
+    /** Air-relative climb and nose correction in flight radians. Positive is up / port. */
+    internal var convoyPitch = 0f
+    internal var convoySlipYaw = 0f
+
+    internal fun clearConvoy() {
+        convoyActive = false
+        convoyHeading = 0f
+        convoyTurn = 0f
+        convoyPitch = 0f
+        convoySlipYaw = 0f
+    }
+
     /** Lateral curve deflection (m) at forward depth (> 0). Positive bends ahead-RIGHT (+X). */
     fun curveOffset(depth: Float): Float {
         val d = depth.coerceIn(0f, 100f)
@@ -114,7 +140,7 @@ class Game {
         }
         phase == WON -> "鲸群抵达星海"
         evadeSide != 0f -> "闪避光束 · 瞄准蓄能体"
-        escorting && objects.any { it.escortThreat } -> "优先拦截鱼雷"
+        escorting && firstObject { it.escortThreat } != null -> "优先拦截鱼雷"
         // The first two incoming shots arrive before the wing has passed.
         // Keep the release instruction visible through that warning.
         danger > .48f && time in 51.5f..66f && !assisted && bestChain == 0 ->
@@ -216,7 +242,9 @@ class Game {
         lastEvadeSide = 0f
         courseTurn = 0f
         courseHeading = 0f
+        clearConvoy()
         assisted = false
+        route.reset(time)
         weapons.reset()
         tracks.forEach { it.fill(null) }
         frame(0f, false, false)
@@ -411,8 +439,8 @@ class Game {
         score += points * (1 + min(3, combo / 6))
         obj.expired = true
         weapons.burst(obj, min(14f, obj.size * 1.75f))
-        val released = obj.kind == ANCHOR && obj.slot == 6 && obj.maxHp == 6 &&
-            world.any { it.kind == CHAIN && it.fastenedTo === obj }
+        val released = obj.kind == ANCHOR &&
+            firstObject { it.kind == CHAIN && it.fastenedTo === obj } != null
         cueAt(if (released) GameCue.SNAP else GameCue.BREAK, obj)
     }
 

@@ -56,7 +56,7 @@ internal class FlightSession private constructor(context:Context, private val re
         private set
     var watching by mutableStateOf(false)
         private set
-    var auto by mutableStateOf(saved.assisted)
+    var auto by mutableStateOf(saved.assistedFor(saved.eyeAim))
         private set
     var eyeAim by mutableStateOf(saved.eyeAim)
         private set
@@ -179,7 +179,12 @@ internal class FlightSession private constructor(context:Context, private val re
 
     fun toggleEyeAim() {
         eyeAim=!eyeAim
-        if(preview==null)pref.edit().putBoolean("eyeAim",eyeAim).apply()
+        auto=if(eyeAim)true else FlightPreferences.read(pref.all).assisted
+        if(preview==null) {
+            val edit=pref.edit().putBoolean("eyeAim",eyeAim)
+            if(eyeAim)edit.putBoolean("eyeAssisted",true)
+            edit.apply()
+        }
         refreshTrackingPermissions()
     }
 
@@ -195,7 +200,6 @@ internal class FlightSession private constructor(context:Context, private val re
         val chapterNow=game.chapter
         if(cinematicNow!=wasCinematic || reportNow!=wasReport || chapterNow!=lastChapter) {
             world.sweep.reset()
-            pinch.reset()
             wasCinematic=cinematicNow
             wasReport=reportNow
             lastChapter=chapterNow
@@ -206,13 +210,11 @@ internal class FlightSession private constructor(context:Context, private val re
         controlsOpen=false
         deckGazeVisible=false
         deckHoveredSlot=-1
-        deckGate.reset()
     }
 
     private fun transition() {
         preview?.cancel()
         world.sweep.reset()
-        pinch.reset()
         clearDeckState()
         page=Page.PORT
         paused=false
@@ -252,7 +254,7 @@ internal class FlightSession private constructor(context:Context, private val re
         if(preview!=null) {
             preview=null
             val restored=FlightPreferences.read(pref.all)
-            auto=restored.assisted
+            auto=restored.assistedFor(restored.eyeAim)
             muted=restored.muted
             eyeAim=restored.eyeAim
             refreshTrackingPermissions()
@@ -268,7 +270,6 @@ internal class FlightSession private constructor(context:Context, private val re
         if(flying && (!paused || tracking)) {
             paused=!paused
             world.sweep.reset()
-            pinch.reset()
             clearDeckState()
             if(debuggable)Log.i(FlightWorld.TAG,"Flight pause=$paused time=${game.time} chapter=${game.chapter}")
             page=Page.PORT
@@ -293,7 +294,7 @@ internal class FlightSession private constructor(context:Context, private val re
     }
     fun assist() {
         auto=!auto
-        if(preview==null)pref.edit().putBoolean("assisted",auto).apply()
+        if(preview==null)pref.edit().putBoolean(if(eyeAim)"eyeAssisted" else "assisted",auto).apply()
         if(flying && !paused)sync()
     }
     fun resume() {
@@ -325,6 +326,7 @@ internal class FlightSession private constructor(context:Context, private val re
         eyeTrackingLive=false
         world.sweep.reset()
         pinch.reset()
+        deckGate.reset()
         clearDeckState()
         val stopEyes=eyesStarted
         val stopHands=handsStarted
@@ -434,7 +436,7 @@ internal class FlightSession private constructor(context:Context, private val re
             }
         }
         val frame=buttons.take()
-        for(press in frame.presses)when(press) {
+        for(i in frame.presses.indices)when(frame.presses[i]) {
             ControllerButtons.Press.ACTION -> when {
                 page!=Page.PORT -> page=Page.PORT
                 flying -> pause()
@@ -449,51 +451,39 @@ internal class FlightSession private constructor(context:Context, private val re
                 page==Page.PORT -> launch(true,GameChapter.NIGHT)
             }
         }
-        if(!paused) {
+        // Track both hands through menus, cinematics and deck changes. A resting hand
+        // stays latched until its own release, and a held press cannot re-enter as a tap.
+        if(handsStarted) {
+            val hd=runCatching { handTracker.latestData }.getOrNull()
+            pinch.update(
+                dt,
+                hd?.leftPinch?.isReady==true,hd?.leftPinch?.pinchValue ?: 0f,
+                hd?.rightPinch?.isReady==true,hd?.rightPinch?.pinchValue ?: 0f,
+                auto=auto
+            )
+        }
+        val deckSlot=if(flying && !paused && controlsOpen)world.deckHoveredSlot else -1
+        val clickedSlot=deckGate.update(dt,deckSlot,pinch.freshPress,frame.trigger,pinch.pinched)
+        if(clickedSlot>=0)activateDeckSlot(clickedSlot,fromHardware=true)
+        if(!paused && flying) {
             checkSceneInputTransitions()
             val step=preview?.delta(game.time,dt) ?: dt
-            val deckSlot=if(flying)world.deckHoveredSlot else -1
-            val canPinch=flying && (deckSlot>=0 || (!watching && !game.cinematic && !game.showReport))
-            if(canPinch && handsStarted) {
-                val hd=runCatching { handTracker.latestData }.getOrNull()
-                pinch.update(
-                    step,
-                    hd?.leftPinch?.isReady==true,hd?.leftPinch?.pinchValue ?: 0f,
-                    hd?.rightPinch?.isReady==true,hd?.rightPinch?.pinchValue ?: 0f,
-                    auto && deckSlot<0
-                )
+            if(watching) {
+                game.step(step,game.demoAimX,game.demoAimY,false,true)
             } else {
-                pinch.reset()
+                val sweep=world.sweep
+                val blockFire = (controlsOpen && (deckSlot >= 0 || world.deckGazeOnBar)) || deckGate.suppressingWeapon
+                if(blockFire)sweep.reset()
+                val handFire=pinch.pinched && !game.cinematic && !game.showReport
+                sweep.sample(step,world.aimX,world.aimY,!blockFire && frame.trigger,world.eyeActive,!blockFire && handFire)
+                game.step(step,sweep.x,sweep.y,sweep.firing,auto,world.eyeActive)
             }
-            val deckPressed=pinch.pinched || frame.trigger
-            val clickedSlot=deckGate.update(step,deckSlot,deckPressed)
-            if(clickedSlot>=0) {
-                if(frame.trigger)buttons.discard()
-                activateDeckSlot(clickedSlot,fromHardware=true)
+            checkSceneInputTransitions()
+            if(!game.menu && preview?.due(game.time)==true) {
+                audio.finishPractice(game.time)
+                if(debuggable)Log.i(FlightWorld.TAG,"Preview ${preview?.name} complete time=${game.time}")
+                pause()
             }
-            if(!paused && flying) {
-                if(watching) {
-                    game.step(step,game.demoAimX,game.demoAimY,false,true)
-                } else {
-                    val sweep=world.sweep
-                    val blockFire=deckSlot>=0 || world.deckGazeOnBar || deckGate.suppressingWeapon
-                    if(blockFire) {
-                        sweep.reset()
-                        sweep.sample(step,world.aimX,world.aimY,false,world.eyeActive,false)
-                    } else {
-                        sweep.sample(step,world.aimX,world.aimY,frame.trigger,world.eyeActive,pinch.pinched)
-                    }
-                    game.step(step,sweep.x,sweep.y,sweep.firing,auto,world.eyeActive)
-                }
-                checkSceneInputTransitions()
-                if(!game.menu && preview?.due(game.time)==true) {
-                    audio.finishPractice(game.time)
-                    if(debuggable)Log.i(FlightWorld.TAG,"Preview ${preview?.name} complete time=${game.time}")
-                    pause()
-                }
-            }
-        } else {
-            deckGate.reset()
         }
         world.draw(game,if(paused)0f else dt,paused,pose.position)
         hudTime+=dt
@@ -512,11 +502,11 @@ internal class FlightSession private constructor(context:Context, private val re
             progress.record(game.chapter,phase,watching,preview!=null)
         }
         hudTime=0f
-        val objective=if(watching && game.time in 45f..<51.5f) "观赏航程 · 按 X 或暂停后接管飞龙" else game.objective
+        val objective=if(watching && game.time>=45f && game.time<51.5f) "观赏航程 · 按 X 或暂停后接管飞龙" else game.objective
         status=Status(objective,game.hp,game.score,game.combo,
             if(game.bossActive)game.bossHp else -1f,game.danger>.36f || game.beamWarning,game.lastHurt>.18f,
             game.time,game.chapter,game.lockCount,game.bestChain,game.killRate,game.hits,game.grade,
-            game.showReport,game.cinematic || (game.time in 98.55f..104.7f && game.danger<=0f && !game.locked),if(game.escorting)game.escortHp else -1,
+            game.showReport,game.cinematic,if(game.escorting)game.escortHp else -1,
             game.fought,game.songs,game.replies,auto && !watching)
     }
 

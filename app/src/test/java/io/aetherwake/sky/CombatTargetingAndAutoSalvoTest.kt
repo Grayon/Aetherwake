@@ -24,6 +24,31 @@ class CombatTargetingAndAutoSalvoTest {
         assertEquals(-1.65f, g.aimY, 0f)
     }
 
+    @Test fun autoVolleyWaitsForGazeToReachTheDroneBracket() {
+        val g = Game()
+        g.start(GameChapter.PASS)
+        val combat = GameCombat(g)
+        val dt = 1f / 60f
+        // Hold a carrier drone at 45 m during the quiet opening of PASS.
+        // An aim offset of .13 is 2.60 m off-axis, beyond the 2.40 m eye radius.
+        fun sample(offset: Float): GameObject {
+            g.step(dt, offset, 0f, firing = false)
+            val drone = g.actor(DRONE, 40, 1.55f, dt, hp = 1)
+            drone.place(0f, 0f, -45f)
+            g.target(drone)
+            combat.advance(dt, firing = false, auto = true, eyeAssisted = true)
+            return drone
+        }
+
+        val drone = sample(.13f)
+        assertTrue(drone.targetable)
+        assertFalse(drone.focused)
+        assertFalse(drone.locked)
+        assertSame(drone, sample(.04f))
+        assertTrue(drone.focused)
+        assertTrue(drone.locked)
+    }
+
     @Test fun wideAngleHighAndLowMissilesStayTargetableToT094AndLateLocksIntercept() {
         for (eyeAssisted in listOf(false, true)) {
             val g = Game()
@@ -98,10 +123,12 @@ class CombatTargetingAndAutoSalvoTest {
                 g3.step(dt, 0f, 0f, false, auto = false, eyeAssisted = eyeAssisted)
             }
             val closeMissile = g3.objects.single { it.kind == MISSILE }
+            assertEquals(.89f, closeMissile.progress, .003f)
             assertTrue(closeMissile.targetable)
             // Offset aim slightly to exercise the widened incoming-ordnance magnetism cone.
             val aimOffset = if (eyeAssisted) .14f else .10f
             g3.step(dt, closeMissile.nx - aimOffset, closeMissile.ny + aimOffset, true, false, eyeAssisted)
+            assertTrue(closeMissile.focused)
             assertEquals("failed to lock incoming missile with offset=$aimOffset (eye=$eyeAssisted)", 1, g3.lockCount)
             // Release salvo immediately
             g3.step(dt, closeMissile.nx, closeMissile.ny, false, false, eyeAssisted)

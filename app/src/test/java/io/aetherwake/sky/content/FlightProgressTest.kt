@@ -6,15 +6,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FlightProgressTest {
+    @Test fun upgradedHeadsetKeepsSeparateEyeAndControllerFireModes() {
+        val upgraded=FlightPreferences.read(mapOf("assisted" to false))
+        assertTrue(upgraded.eyeAim)
+        assertTrue(upgraded.eyeAssisted)
+        assertTrue(upgraded.assistedFor(upgraded.eyeAim))
+        assertFalse(upgraded.assistedFor(false))
+
+        val manualEyes=FlightPreferences.read(mapOf("assisted" to true,"eyeAssisted" to false))
+        assertFalse(manualEyes.assistedFor(true))
+        assertTrue(manualEyes.assistedFor(false))
+    }
+
     @Test fun malformedFieldsFallBackIndependently() {
         val valid=mapOf<String,Any?>("assisted" to true,"mute" to true,"fullBest" to 649950,
-            "savedChapter" to GameChapter.ASH.ordinal)
-        val expected=FlightPreferences(true,true,649950,GameChapter.ASH)
+            "savedChapter" to GameChapter.ASH.ordinal,"eyeAim" to false,"eyeAssisted" to false)
+        val expected=FlightPreferences(true,true,649950,GameChapter.ASH,eyeAim=false,eyeAssisted=false)
         assertEquals(expected,FlightPreferences.read(valid))
         assertEquals(FlightPreferences(),FlightPreferences.read(emptyMap<String,Any>()))
         for(key in valid.keys) {
             val recovered=when(key) {
                 "assisted" -> expected.copy(assisted=false)
+                "eyeAim" -> expected.copy(eyeAim=true)
+                "eyeAssisted" -> expected.copy(eyeAssisted=true)
                 "mute" -> expected.copy(muted=false)
                 "fullBest" -> expected.copy(fullBest=0)
                 else -> expected.copy(savedChapter=null)

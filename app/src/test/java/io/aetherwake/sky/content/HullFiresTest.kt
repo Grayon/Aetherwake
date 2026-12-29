@@ -12,7 +12,7 @@ class HullFiresTest {
         val fires = HullFires()
         val mist = MistFrame()
         fun sample() {
-            val ship = game.objects.single { it.kind == SHIP && it.slot == 0 }
+            val ship = game.objects.filter { it.kind == SHIP && it.z > -90f }.maxBy { it.z }
             fires.update(game, ship, null, null)
         }
         fun draw() {
@@ -113,7 +113,7 @@ class HullFiresTest {
         val game = Game()
         game.start(GameChapter.ARMADA)
         val fires = HullFires()
-        fun ship() = game.objects.single { it.kind == SHIP && it.slot == 0 }
+        fun ship() = game.objects.filter { it.kind == SHIP && it.z > -90f }.maxBy { it.z }
         fun sample() = fires.update(game, ship(), null, null)
         val gun = game.objects.first { it.kind == TURRET }
         sample()

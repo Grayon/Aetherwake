@@ -69,8 +69,8 @@ internal class ControllerButtons {
 
 /**
  * Convert a press on the existing transparent instrument panel into a ray
- * through the marker plane. Both planes live in the calibrated flight frame.
- * Controller users keep aiming with their head even if the ray hits the UI.
+ * through the default aim plane. Both planes live in the calibrated flight frame.
+ * Eye tracking has priority. Otherwise a live pointer steers even while a trigger is held.
  * All state is read on the main thread, once per game frame.
  */
 internal class SweepAim {
@@ -81,7 +81,7 @@ internal class SweepAim {
         const val HEIGHT = WIDTH * HEIGHT_DP / WIDTH_DP
         const val DEPTH = 2.14f
         const val RISE = .017f
-        const val MARK_DEPTH = 4.13f
+        const val MARK_DEPTH = 42f
     }
 
     private var offsetX = 0f
@@ -116,8 +116,8 @@ internal class SweepAim {
     fun hover(u: Float, v: Float) {
         if (!u.isFinite() || !v.isFinite()) return
         hovering = true
-        hoverX = (offsetX + (u - .5f) * scaleX).coerceIn(-1f, 1f)
-        hoverY = (offsetY + (.5f - v) * scaleY).coerceIn(-1f, 1f)
+        hoverX = (offsetX + (u - .5f) * scaleX).coerceIn(-MAX_AIM, MAX_AIM)
+        hoverY = (offsetY + (.5f - v) * scaleY).coerceIn(-MAX_AIM, MAX_AIM)
     }
 
     fun leaveHover() { hovering = false }
@@ -130,8 +130,8 @@ internal class SweepAim {
 
     fun move(u: Float, v: Float) {
         if (!down || !u.isFinite() || !v.isFinite()) return
-        pointerX = (offsetX + (u - .5f) * scaleX).coerceIn(-1f, 1f)
-        pointerY = (offsetY + (.5f - v) * scaleY).coerceIn(-1f, 1f)
+        pointerX = (offsetX + (u - .5f) * scaleX).coerceIn(-MAX_AIM, MAX_AIM)
+        pointerY = (offsetY + (.5f - v) * scaleY).coerceIn(-MAX_AIM, MAX_AIM)
         // A press and release between frames still gets one weapon sample.
         pending = true
     }
@@ -154,7 +154,6 @@ internal class SweepAim {
         eyeActive: Boolean = false,
         handPinch: Boolean = false
     ) {
-        if (trigger) reset()
         firing = trigger || handPinch || down || pending
         // When live EyeTrackingProvider is active, eyes always steer the reticle even during
         // a held pinch so PICO OS 6's indirect 2D panel drag never hijacks or freezes eye aim.
@@ -165,20 +164,16 @@ internal class SweepAim {
             y = gazeY
             return
         }
-        // When pinching via HandTrackingProvider without eye tracking, steer cleanly with
-        // head gaze (or active OS hover ray) instead of forcing mid-air 2D panel drag.
-        if (handPinch && !down) {
-            pending = false
-            returnTime = 0f
-            x = if (hovering) hoverX else gazeX
-            y = if (hovering) hoverY else gazeY
-            return
-        }
         if (down || pending) {
             x = pointerX
             y = pointerY
             pending = false
             returnTime = .18f
+        } else if (trigger || handPinch) {
+            // A held weapon follows the ray immediately, even after a panel drag ended.
+            returnTime = 0f
+            x = if (hovering) hoverX else gazeX
+            y = if (hovering) hoverY else gazeY
         } else if (returnTime > 0f) {
             val targetX = if (hovering) hoverX else gazeX
             val targetY = if (hovering) hoverY else gazeY

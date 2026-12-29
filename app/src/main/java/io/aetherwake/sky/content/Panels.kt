@@ -318,17 +318,25 @@ private fun ClipChoices(s:FlightSession) {
 }
 
 @Composable
+private fun FireModeChoice(s:FlightSession) {
+    Choice(
+        if(s.auto)"射击：自动齐射" else "射击：手动锁定",
+        hero=true,width=548,height=56,detail="点击切换"
+    ) { s.assist() }
+}
+
+@Composable
 private fun Options(s:FlightSession,requestTrackingPermissions:()->Unit) {
     Letter("操作与设置",42,gold,5)
     Spacer(Modifier.height(8.dp))
     Rule()
     Spacer(Modifier.height(8.dp))
     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Letter("无手柄 · 眼追扫锁，任一手捏住不放、松手齐射",21,gold,0)
+        Letter("眼动瞄准 · 默认自动齐射，驾驶时可随时切换手动",21,gold,0)
+        Letter("自动 · 扫过标记即可，无须按住，按 X 切换模式",21,paper,0)
+        Letter("手动 · 单手捏住或按住任一扳机，扫锁后松开齐射",21,paper,0)
         Letter("连锁技巧 · 扫多机或原地盯住重甲，最多叠满八锁",21,paper,0)
-        Letter("双手柄 · 按住任一扳机扫过标记，松手即发射",21,paper,0)
-        Letter("纯眼神 · 开启下方「自动齐射」无须捏手或按扳机",21,paper,0)
-        Letter("暂停/高度 · 按 A 或低头暂停；坐站切换自动齐眼高",21,ice,0)
+        Letter("暂停 · 按 A 或低头停留后选暂停，坐站自动齐眼高",21,ice,0)
     }
     Spacer(Modifier.height(10.dp))
     Rule()
@@ -340,6 +348,7 @@ private fun Options(s:FlightSession,requestTrackingPermissions:()->Unit) {
         else -> "等待眼动"
     }
     Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        FireModeChoice(s)
         Choice(
             if(s.eyeAim && !s.eyePermGranted)"授权眼手追踪" else if(s.eyeAim)"关闭眼动瞄准" else "开启眼动瞄准",
             true,548,56,detail=eyeDetail
@@ -350,10 +359,6 @@ private fun Options(s:FlightSession,requestTrackingPermissions:()->Unit) {
                 if(s.eyeAim && (!s.eyePermGranted || !s.handPermGranted)) requestTrackingPermissions()
             }
         }
-        Choice(
-            if(s.auto)"关闭辅助" else "自动齐射",
-            false,548,56,detail=if(s.auto)"辅助已开" else "当前手动"
-        ) { s.assist() }
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Choice(if(s.muted)"开启声音" else "静音",width=269,height=56,onClick=s::sound)
             Choice("回正视角",width=269,height=56,onClick=s::center)
@@ -428,6 +433,7 @@ private fun InPort(s:FlightSession,openSpecimen:()->Unit) {
             } else {
                 Choice("继续飞行",true,548,56,onClick=s::pause)
             }
+            FireModeChoice(s)
             val navCount=(if(clip==null)1 else 0)+(if(s.canPractice)1 else 0)+1
             val navWidth=when(navCount) {
                 3 -> 176
@@ -666,34 +672,26 @@ internal fun Controls(s:FlightSession) {
     val context=LocalContext.current.applicationContext
     if(remember(context) { CaptureFlags.refresh(context) }.hideHud)return
     if(!s.flying || s.paused)return
-    val hovered=s.deckHoveredSlot
     if(!s.controlsOpen) {
-        // The single pause target stays available to hand and eye input as a
-        // clipped pill so native gaze hover never projects a raw square.
-        val gazed=hovered==0
-        val fill=if(gazed)Brush.horizontalGradient(listOf(gold.copy(.36f),gazeDeep,gold.copy(.22f)))
-            else Brush.horizontalGradient(listOf(ink.copy(.56f),ink.copy(.56f)))
-        Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                Row(
-                    Modifier.size(96.dp,48.dp)
-                        .clip(CircleShape)
-                        .background(fill,CircleShape)
-                        .border(if(gazed)2.dp else 1.dp,if(gazed)gazeRim else paper.copy(.22f),CircleShape)
-                        .semantics { contentDescription="暂停" }
-                        .spatialHoverEffect()
-                        .clickable(role=Role.Button) { s.activateDeckSlot(0) },
-                    horizontalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterHorizontally),
-                    verticalAlignment=Alignment.CenterVertically
-                ) {
-                    val barTone=if(gazed)gold else paper.copy(.64f)
-                    repeat(2) { Box(Modifier.size(4.dp,18.dp).clip(CircleShape).background(barTone,CircleShape)) }
-                }
+        // The collapsed pill accepts a direct Compose ray click only.
+        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+            Row(
+                Modifier.size(96.dp,48.dp)
+                    .clip(CircleShape)
+                    .background(ink.copy(.56f),CircleShape)
+                    .border(1.dp,paper.copy(.22f),CircleShape)
+                    .semantics { contentDescription="暂停" }
+                    .spatialHoverEffect()
+                    .clickable(role=Role.Button) { s.activateDeckSlot(0) },
+                horizontalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterHorizontally),
+                verticalAlignment=Alignment.CenterVertically
+            ) {
+                repeat(2) { Box(Modifier.size(4.dp,18.dp).clip(CircleShape).background(paper.copy(.64f),CircleShape)) }
             }
-            if(s.deckGazeVisible)GazeCursor(s.deckGazeU,s.deckGazeV)
         }
         return
     }
+    val hovered=s.deckHoveredSlot
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
             Row(

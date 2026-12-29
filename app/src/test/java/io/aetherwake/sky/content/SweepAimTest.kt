@@ -26,26 +26,32 @@ class SweepAimTest {
         }
     }
 
-    @Test fun tapBetweenFramesIsNeverLostAndADragCannotStealAControllerHold() {
+    @Test fun tapBetweenFramesIsNeverLostAndTriggerKeepsFollowingTheRay() {
         val s=SweepAim()
+        fun panelX(u:Float)=(u-.5f)*SweepAim.WIDTH/(SweepAim.DEPTH*Game.SLOPE_X)
         s.press(.05f,.82f)
         s.release()
         s.sample(.016f,0f,0f,false)
         assertTrue(s.firing)
-        assertEquals(-1f,s.x,0f)
+        assertEquals(panelX(.05f),s.x,1e-5f)
         assertTrue(s.y<0f)
         s.sample(.016f,0f,0f,false)
         assertFalse(s.firing)
-        assertTrue(s.x in -.99f..-.80f)
+        assertEquals(panelX(.05f)*(1f-.016f/.18f),s.x,1e-5f)
         repeat(12) { s.sample(.016f,.6f,-.1f,false) }
         assertEquals(.6f,s.x,0f)
         s.press(.82f,.4f)
         s.sample(.016f,-.29f,-.34f,true)
         assertTrue(s.firing)
-        assertEquals(-.29f,s.x,0f)
+        assertEquals(panelX(.82f),s.x,1e-5f)
         s.move(.79f,.5f)
+        s.sample(.016f,.12f,.3f,true)
+        assertTrue(s.firing)
+        assertEquals(panelX(.79f),s.x,1e-5f)
+        s.release()
         s.sample(.016f,.12f,.3f,false)
         assertFalse(s.firing)
+        repeat(12) { s.sample(.016f,.12f,.3f,false) }
         assertEquals(.12f,s.x,0f)
         s.press(.42f,.79f)
         s.reset()

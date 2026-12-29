@@ -17,7 +17,7 @@ import kotlin.math.roundToInt
  * cannot prefilter an EXR. Never do any texture IO on a shot boundary. */
 internal class SkyIrradiance(private val stage: Entity) {
     private val probes = ArrayList<TextureResource>(SkyPassage.horizons.size)
-    private val exponents = floatArrayOf(7.81f, 9.28f, 7.46f, 9.32f, 8.62f, 8.58f, 8.19f, 8.41f, 8.27f)
+    private val exponents = floatArrayOf(7.81f, 9.38f, 7.46f, 9.48f, 8.62f, 8.58f, 8.19f, 8.41f, 8.27f)
     private val current = ArrayList<TextureResource>(49)
     val ripples: List<TextureResource> get() = current
     private var environment: StageEnvironmentLightingComponent? = null
@@ -95,13 +95,19 @@ internal class SkyIrradiance(private val stage: Entity) {
         val probe = environment ?: return
         val index = sky.horizon
         val level = (sky.bolt * 16).roundToInt()
+        val expBase = if (sky.skySecondary >= 0 && sky.skyMix > .001f) {
+            val e0 = exponents[sky.skyPrimary]
+            val e1 = exponents[sky.skySecondary]
+            e0 + (e1 - e0) * sky.skyMix
+        } else exponents[index]
+        val expQuant = (expBase * 20f).roundToInt() + (level shl 12)
         if (index != last) {
             orientation.invalidate()
             probe.source = ImageBasedLightSource.Single(probes[index])
         }
-        if (index != last || flash != level) {
-            probe.intensityExponent = exponents[index] + .043f * level
-            flash = level
+        if (index != last || flash != expQuant) {
+            probe.intensityExponent = expBase + .043f * level
+            flash = expQuant
             last = index
         }
         val q = sky.orientation

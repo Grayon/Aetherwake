@@ -75,7 +75,7 @@ internal class FlightPose(val joints:Array<Joint>) {
         val beat=m.beat
         val t=m.clock
         val fold=m.perch
-        val load=side*m.turn // negative on the inboard side
+        val load=side*(m.turn+.68f*(m.lead-m.turn)) // negative on the inboard side
         val inner=max(0f,-load)
         val outer=max(0f,load)
         val roll=.205f*load+.055f*side*(m.lead-m.wake)
@@ -102,7 +102,8 @@ internal class FlightPose(val joints:Array<Joint>) {
             val sweep=.033f+.58f*m.dive*(.451f+.81f*hand)+
                 inner*(.062f+.166f*elbow+.131f*hand)-outer*(.011f+.081f*hand)+
                 lift*(.25f*(1f-elbow)-.34f*(elbow-hand)+.41f*hand)*recovery
-            val pitch=.025f+.21f*m.lean-.26f*lift*cos(phase)*u-.073f*tip+.099f*lagLoad*(.36f+.64f*tip)
+            // Let incidence follow the load out to the wrist after the shoulder leads.
+            val pitch=.025f+.21f*m.lean-.26f*lift*cos(phase)*u-.073f*tip+.15f*lagLoad*(.36f+.64f*tip)
             // Perch is a sculpted target in local mesh space. Do not double-fold
             // its wrist through the skeleton. Lift the radius briefly during the
             // unfurl so the tip clears the hips before the first power stroke.
@@ -121,6 +122,8 @@ internal class FlightPose(val joints:Array<Joint>) {
     fun dragon(m:FlightMotion) {
         val time=m.clock
         val fold=m.perch
+        val liftRate=m.spineFlex*(1f-fold)
+        val lean=m.lean*(1f-fold)
         for(i in 1..12) {
             val u=(i-1)/11f
             val echo=m.wake+(m.rudder-m.wake)*smoothStep(.06f,.82f,u)
@@ -128,7 +131,9 @@ internal class FlightPose(val joints:Array<Joint>) {
             // Propagate the turn through the tail instead of rotating its
             // tip with the head. The wake persists during the reversal.
             val yaw=wave*(1f-.54f*fold)+(.56f*echo-.39f*(m.turn-echo))*(.65f+.35f*u)
-            val pitch=.21f*sin(m.phase-3.64f*u)*m.beat+.14f*cos(time*1.42f-2.7f*u)
+            // The rudder trails a pull-out, with the strongest lag near the free end.
+            val pitch=.21f*sin(m.phase-3.64f*u)*m.beat+.14f*cos(time*1.42f-2.7f*u)-
+                .24f*lean-.25f*u*liftRate
             chain(i,1,yaw*u,pitch*u-.06f*fold*u,.045f*sin(time-3.7f*u))
         }
         for(i in 13..17) {
@@ -136,13 +141,15 @@ internal class FlightPose(val joints:Array<Joint>) {
             val lead=m.turn+(m.lead-m.turn)*(.55f+.65f*a)
             val seek=.158f*sin(.754f*time)-.096f*cos(1.439f*time)
             val glance=(1f-fold)*a*a
-            val ahead=.38f*lead+.056f*sin(.837f*time)+
+            val ahead=.48f*lead+.056f*sin(.837f*time)+
                 glance*m.rider.dragonGlanceYaw+fold*(seek-.085f+m.rider.neckYaw)
+            // The base arches with the ascent, then the head settles toward the horizon.
+            val arch=(.38f-.56f*a)*lean+.22f*liftRate
             chain(i,13,a*ahead,
-                a*(.045f*sin(time*1.54f)+.048f-.31f*m.lean-(.103f-m.rider.neckPitch)*fold+
+                a*(.045f*sin(time*1.54f)+.048f+arch-(.103f-m.rider.neckPitch)*fold+
                     .072f*abs(m.turn)+.031f*cos(m.phase-.83f)*m.beat)+
                     glance*m.rider.dragonGlancePitch,
-                -.294f*a*m.turn+fold*.057f*sin(time*.78f))
+                -.34f*a*m.turn+fold*.057f*sin(time*.78f))
         }
         for(side in 0..1) {
             val s=side*2f-1f

@@ -5,15 +5,18 @@ import io.aetherwake.sky.GamePhase
 
 internal data class FlightPreferences(
     val assisted:Boolean=false, val muted:Boolean=false, val fullBest:Int=0,
-    val savedChapter:GameChapter?=null, val eyeAim:Boolean=true
+    val savedChapter:GameChapter?=null, val eyeAim:Boolean=true, val eyeAssisted:Boolean=true
 ) {
+    fun assistedFor(useEyeAim:Boolean):Boolean = if(useEyeAim)eyeAssisted else assisted
+
     companion object {
         fun read(values:Map<String,*>):FlightPreferences = FlightPreferences(
             assisted=values["assisted"] as? Boolean ?: false,
             muted=values["mute"] as? Boolean ?: false,
             fullBest=(values["fullBest"] as? Int)?.coerceAtLeast(0) ?: 0,
             savedChapter=(values["savedChapter"] as? Int)?.let { GameChapter.entries.getOrNull(it) },
-            eyeAim=values["eyeAim"] as? Boolean ?: true
+            eyeAim=values["eyeAim"] as? Boolean ?: true,
+            eyeAssisted=values["eyeAssisted"] as? Boolean ?: true
         )
     }
 }

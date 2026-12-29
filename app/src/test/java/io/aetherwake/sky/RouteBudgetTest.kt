@@ -9,9 +9,9 @@ import org.junit.Test
 /** Spectator replay. Only Game.step and its input reads are inside each timer. */
 class RouteBudgetTest {
     @Test fun fullRouteAtBothRefreshRates() {
-        travel(72, 680_420, warmup = true)
-        travel(72, 680_420)
-        travel(90, 680_250)
+        travel(72, 691_620, warmup = true)
+        travel(72, 691_620)
+        travel(90, 691_620)
     }
 
     private fun travel(hz: Int, expectedScore: Int, warmup: Boolean = false) {
@@ -33,10 +33,13 @@ class RouteBudgetTest {
             peakObjects = maxOf(peakObjects, g.objects.size)
             if (g.chapter == GameChapter.FURNACE) furnace[furnaceSteps++] = elapsed
         }
-        assertEquals(GamePhase.WON, g.phase)
+        assertEquals("$hz Hz at ${g.time}s", GamePhase.WON, g.phase)
         assertEquals(2100f, g.time, 0f)
         assertEquals(times.size, steps)
-        assertEquals(expectedScore, g.score)
+        assertTrue("$hz Hz kill rate ${g.killRate}%", g.killRate >= 95)
+        assertEquals("$hz Hz, ${g.hits} hits, longest chain ${g.bestChain}", "S", g.grade)
+        assertTrue("$hz Hz peak $peakObjects", peakObjects < 80)
+        assertEquals("$hz Hz score", expectedScore, g.score)
         assertEquals(130 * hz, furnaceSteps)
         if (warmup) return
 
@@ -44,9 +47,9 @@ class RouteBudgetTest {
         Arrays.sort(furnace, 0, furnaceSteps)
         val stepUs = total / (steps * 1000.0)
         println(String.format(Locale.ROOT,
-            "ROUTE hz=%d seconds=2100 steps=%d score=%d stepUs=%.3f totalMs=%.3f " +
+            "ROUTE hz=%d seconds=2100 steps=%d score=%d killRate=%d grade=%s stepUs=%.3f totalMs=%.3f " +
                 "p50Ns=%d p99Ns=%d maxNs=%d furnaceP99Ns=%d peakObjects=%d",
-            hz, steps, g.score, stepUs, total / 1e6, times[steps/2-1], times[steps*99/100-1],
+            hz, steps, g.score, g.killRate, g.grade, stepUs, total / 1e6, times[steps/2-1], times[steps*99/100-1],
             times.last(), furnace[furnaceSteps*99/100-1], peakObjects))
         // Bound sustained simulation cost. A single preempted step is diagnostic only.
         assertTrue("$hz Hz route averaged $stepUs us/step", stepUs < 100.0)

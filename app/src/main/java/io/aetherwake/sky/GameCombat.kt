@@ -20,6 +20,13 @@ internal class GameCombat(private val g: Game) {
     private var lastFocus = -1
     private var pilotTarget: GameObject? = null
 
+    // Bind the capturing predicate once. The same target may hold several locks.
+    private val staleLock: (GameObject) -> Boolean = { target ->
+        val stale = g.cinematic || g.listening || !g.present(target)
+        if (stale) target.lockCount--
+        stale
+    }
+
     // Bolts home on the locked target. Escort torpedoes track the calf until intercepted.
     private class Flight(
         val obj: GameObject, val duration: Float, val target: GameObject?,
@@ -52,13 +59,7 @@ internal class GameCombat(private val g: Game) {
         val sparkDt = min(dt, .016f)
         for (i in initial until effects.size) update(effects[i], sparkDt)
         effects.removeAll { it.obj.expired }
-        locks.removeAll {
-            if (!g.cinematic && !g.listening && g.present(it)) false
-            else {
-                it.lockCount--
-                true
-            }
-        }
+        locks.removeAll(staleLock)
         if (g.cinematic || g.listening) {
             held = false
             focused = false
@@ -101,18 +102,8 @@ internal class GameCombat(private val g: Game) {
                     g.onCue(GameCue.SHOT)
                 }
                 if (auto && locks.isNotEmpty()) {
-                    val emergency = locks.any {
-                        (it.kind == MISSILE || it.kind == FIREBALL) && it.remaining <= .52f
-                    }
-                    val promptThreat = locks.any {
-                        ((it.kind == MISSILE || it.kind == FIREBALL) &&
-                            (it.remaining <= .72f || it.z > -24f || it.escortThreat)) || it.z > -9f
-                    }
-                    val urgent = (emergency && (chargeTime >= .04f || locks.any {
-                        (it.kind == MISSILE || it.kind == FIREBALL) && it.remaining <= .32f
-                    })) || (promptThreat && chargeTime >= .125f)
                     val maxCharge = if (firing) 1.15f else 1.8f
-                    if (locks.size == Game.MAX_LOCKS || urgent || chargeTime >= maxCharge || sinceLock >= .43f) {
+                    if (locks.size == Game.MAX_LOCKS || chargeTime >= maxCharge || sinceLock >= .43f || urgentVolley()) {
                         release()
                     }
                 }
@@ -121,10 +112,23 @@ internal class GameCombat(private val g: Game) {
         held = firing
     }
 
+    private fun urgentVolley(): Boolean {
+        for (i in locks.indices) {
+            val o = locks[i]
+            if (chargeTime >= .125f && o.z > -9f) return true
+            if (o.kind != MISSILE && o.kind != FIREBALL) continue
+            if (o.remaining <= .32f || (chargeTime >= .04f && o.remaining <= .52f)) return true
+            if (chargeTime >= .125f && (o.remaining <= .72f || o.z > -24f || o.escortThreat)) return true
+        }
+        return false
+    }
+
     private fun findImminentThreat(): GameObject? {
         var best: GameObject? = null
         var bestScore = Float.POSITIVE_INFINITY
-        for (obj in g.objects) {
+        val objects = g.objects
+        for (i in objects.indices) {
+            val obj = objects[i]
             if ((obj.kind != MISSILE && obj.kind != FIREBALL) || !obj.targetable || obj.expired) continue
             if (obj.hp <= obj.lockCount + obj.enRoute) continue
             if (obj.remaining <= .85f || obj.progress >= .58f || obj.z > -22f) {
@@ -141,25 +145,28 @@ internal class GameCombat(private val g: Game) {
     private fun findFocus(eyeAssisted: Boolean = false): GameObject? {
         var best = 1f
         var focus: GameObject? = null
-        val baseCone = if (eyeAssisted) .175f else .14f
-        for (obj in g.objects) {
+        val baseCone = if (eyeAssisted) .118f else .14f
+        val ordnanceCone = if (eyeAssisted) .182f else .21f
+        val objects = g.objects
+        for (i in objects.indices) {
+            val obj = objects[i]
             if (!obj.targetable || obj.expired || obj.hp <= obj.lockCount + obj.enRoute) continue
             val dx = obj.x + g.aimX * obj.z * Game.SLOPE_X
             val dy = obj.y + g.aimY * obj.z * Game.SLOPE_Y
             val ordnance = obj.kind == FIREBALL || obj.kind == MISSILE
             val closeBoost = if (ordnance) ramp(obj.progress, .62f, .88f) else 0f
-            // Fast incoming ordnance gets extra pointing tolerance as it approaches; eye tracking
-            // gets wider angular magnetism to absorb natural ~1-1.5 deg gaze calibration variance.
+            // Allow about 2° beyond the body for gaze calibration. Fast ordnance
+            // needs a wider margin as it approaches the rider.
             val tolerance = when {
-                eyeAssisted && ordnance -> .102f + .023f * closeBoost
-                eyeAssisted -> .072f
+                eyeAssisted && ordnance -> .074f + .022f * closeBoost
+                eyeAssisted -> .036f
                 ordnance -> .075f + .022f * closeBoost
                 else -> .047f
             }
-            val maxCone = if (ordnance) .21f else baseCone
+            val maxCone = if (ordnance) ordnanceCone else baseCone
             val radius = min(maxCone * -obj.z, obj.size * .5f - obj.z * tolerance)
             var miss = (dx * dx + dy * dy) / (radius * radius)
-            if (eyeAssisted && obj.id == lastFocus) miss *= .80f
+            if (eyeAssisted && obj.id == lastFocus) miss *= .88f
             if (miss < best) {
                 best = miss
                 focus = obj
@@ -321,7 +328,9 @@ internal class GameCombat(private val g: Game) {
                 obj.trail = min(1f, t * 9f)
                 if (obj.kind == BOLT) {
                     if (target == null) {
-                        for (other in g.objects) {
+                        val objects = g.objects
+                        for (i in objects.indices) {
+                            val other = objects[i]
                             if (!other.targetable || other.expired) continue
                             val radius = .25f + other.size * .55f
                             if (abs(obj.z - other.z) < radius + abs(dz) * dt / path.duration &&
@@ -369,9 +378,9 @@ internal class GameCombat(private val g: Game) {
      */
     fun pilot(dt: Float) {
         val previous = pilotTarget
-        val threat = g.objects.firstOrNull {
+        val threat = g.firstObject {
             it.escortThreat && it.targetable && it.hp > it.lockCount + it.enRoute
-        } ?: g.objects.firstOrNull {
+        } ?: g.firstObject {
             (it.kind == FIREBALL || it.kind == MISSILE) && it.targetable &&
                 it.hp > it.lockCount + it.enRoute && it.age > .45f
         }
@@ -380,7 +389,9 @@ internal class GameCombat(private val g: Game) {
         if (threat != null) pilotTarget = threat else if (!active) {
             var priority = Float.POSITIVE_INFINITY
             pilotTarget = null
-            for (obj in g.objects) {
+            val objects = g.objects
+            for (i in objects.indices) {
+                val obj = objects[i]
                 if (!obj.targetable || obj.expired || obj.hp <= obj.lockCount + obj.enRoute) continue
                 val cost = hypot(obj.nx - demoX, obj.ny - demoY) + when (obj.kind) {
                     CORE, COVER -> -3f
@@ -394,7 +405,7 @@ internal class GameCombat(private val g: Game) {
                 }
             }
         }
-        val closest = pilotTarget ?: g.objects.firstOrNull { it.kind == WAKE && it.slot == 3 }
+        val closest = pilotTarget ?: g.firstObject { it.kind == WAKE && it.slot == 3 }
         val ax: Float
         val ay: Float
         when {

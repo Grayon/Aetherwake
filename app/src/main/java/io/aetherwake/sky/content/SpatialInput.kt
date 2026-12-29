@@ -1,14 +1,22 @@
 package io.aetherwake.sky.content
 
+import io.aetherwake.sky.DetailLevel
 import io.aetherwake.sky.Game
+import io.aetherwake.sky.GameConvoy
+import io.aetherwake.sky.GameIceSurface
+import io.aetherwake.sky.GameKind
+import io.aetherwake.sky.GameObject
+import io.aetherwake.sky.ramp
+import io.aetherwake.sky.sightHitFraction
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.cos
+import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 internal object TrackingPermissions {
     const val EYE = "com.picovr.permission.EYE_TRACKING"
@@ -20,28 +28,299 @@ internal const val MAX_AIM = 1.65f
 
 /**
  * Intersect a 3D ray (origin P, direction D) in the calibrated flight frame (-Z forward)
- * with the target/reticle projection plane at z = -SweepAim.MARK_DEPTH and normalize to
+ * with the live reticle plane at z = -aimDepth and normalize to
  * Game aim coordinates in [-MAX_AIM, MAX_AIM]. Returns false when the ray points away from the plane.
  */
 internal fun projectRayToAim(
     originX: Float, originY: Float, originZ: Float,
     dirX: Float, dirY: Float, dirZ: Float,
-    out: FloatArray
+    out: FloatArray,
+    aimDepth: Float = SweepAim.MARK_DEPTH
 ): Boolean {
     if (!originX.isFinite() || !originY.isFinite() || !originZ.isFinite() ||
-        !dirX.isFinite() || !dirY.isFinite() || !dirZ.isFinite()
+        !dirX.isFinite() || !dirY.isFinite() || !dirZ.isFinite() || !aimDepth.isFinite()
     ) return false
     if (dirZ >= -0.15f) return false
-    val planeZ = -SweepAim.MARK_DEPTH
+    val depth = aimDepth.coerceIn(4f, 120f)
+    val planeZ = -depth
     val dzToPlane = planeZ - originZ
     if (dzToPlane >= -0.2f) return false
     val t = dzToPlane / dirZ
     if (!t.isFinite() || t <= 0.1f) return false
     val hitX = originX + t * dirX
     val hitY = originY + t * dirY
-    out[0] = (hitX / (SweepAim.MARK_DEPTH * Game.SLOPE_X)).coerceIn(-MAX_AIM, MAX_AIM)
-    out[1] = (hitY / (SweepAim.MARK_DEPTH * Game.SLOPE_Y)).coerceIn(-MAX_AIM, MAX_AIM)
+    out[0] = (hitX / (depth * Game.SLOPE_X)).coerceIn(-MAX_AIM, MAX_AIM)
+    out[1] = (hitY / (depth * Game.SLOPE_Y)).coerceIn(-MAX_AIM, MAX_AIM)
     return true
+}
+
+/** Distance from the visual centre to the safe bracket plane, in metres. */
+internal fun frontClearance(kind: GameKind, size: Float): Float = when (kind) {
+    GameKind.MISSILE -> .62f * size + .28f
+    GameKind.JELLY -> .62f * size + .35f
+    GameKind.RAY -> .60f * size + .35f
+    GameKind.TURRET, GameKind.ANCHOR -> .72f * size + .42f
+    GameKind.COVER, GameKind.CORE -> .64f * size + .48f
+    GameKind.CINDER, GameKind.ECLIPSE, GameKind.RUIN, GameKind.SHIP -> .68f * size + .45f
+    else -> .60f * size + .32f // DRONE and other small targets
+}
+
+/** Mounted targets can sit inside a rail. Test the same oriented boxes as route visibility
+ * from the live head pose. Ignore foreground occluders beyond the bracket's travel range. */
+internal fun computeParentHullClearDist(
+    g: Game, target: GameObject, viewerX: Float, viewerY: Float, viewerZ: Float
+): Float {
+    var nearest = 1f
+    val objects = g.objects
+    for (i in objects.indices) {
+        val hull = objects[i]
+        if (hull === target || hull.expired || hull.age < 0f) continue
+        when (hull.kind) {
+            GameKind.SHIP, GameKind.BOW, GameKind.STERN, GameKind.CINDER,
+            GameKind.RUIN, GameKind.ECLIPSE, GameKind.ISLAND -> {
+                val hit = hull.sightHitFraction(viewerX, viewerY, viewerZ, target.x, target.y, target.z, g.dive)
+                if (hit >= .78f && hit < nearest) nearest = hit
+            }
+            else -> continue
+        }
+    }
+    if (nearest == 1f) return Float.POSITIVE_INFINITY
+    val dx = target.x - viewerX
+    val dy = target.y - viewerY
+    val dz = target.z - viewerZ
+    return nearest * sqrt(dx * dx + dy * dy + dz * dz) - .32f
+}
+
+/**
+ * Move an opaque bracket along the eye-to-target ray, keeping its apparent size and centre.
+ * Writes x, y, z, yaw, pitch, scale and forward depth into the caller's seven floats.
+ */
+internal fun computeTargetMarkerPose(
+    kind: GameKind,
+    ox: Float, oy: Float, oz: Float, size: Float,
+    viewerX: Float, viewerY: Float, viewerZ: Float,
+    pulse: Float,
+    out: FloatArray,
+    maxClearDist: Float = Float.POSITIVE_INFINITY
+) {
+    val dx = ox - viewerX
+    val dy = oy - viewerY
+    val dz = oz - viewerZ
+    val targetDist = sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(.5f)
+    val surfaceDist = targetDist - frontClearance(kind, size)
+    val clearDist = if (maxClearDist.isFinite()) min(surfaceDist, maxClearDist) else surfaceDist
+    val placeDist = clearDist.coerceAtLeast(max(3.4f, .82f * targetDist))
+    val ratio = placeDist / targetDist
+    val mx = viewerX + ratio * dx
+    val my = viewerY + ratio * dy
+    val mz = viewerZ + ratio * dz
+    val markerDepth = (-mz).coerceAtLeast(1.5f)
+
+    // Yaw then pitch turns local +Z toward the viewer without rolling the brackets.
+    val toEyeX = viewerX - mx
+    val toEyeY = viewerY - my
+    val toEyeZ = viewerZ - mz
+    val yaw = atan2(toEyeX, toEyeZ)
+    val pitch = -atan2(toEyeY, max(0.001f, hypot(toEyeX, toEyeZ)))
+    // Preserve the original projected width at the new surface depth, including off-axis targets.
+    val targetDepth = (-oz).coerceAtLeast(.5f)
+    val headScale = max(.041f * targetDepth, size * 1.18f).coerceAtMost(targetDepth * .141f)
+    val baseScale = headScale * (markerDepth / targetDepth)
+    val scale = baseScale * pulse
+    out[0] = mx
+    out[1] = my
+    out[2] = mz
+    out[3] = yaw
+    out[4] = pitch
+    out[5] = scale
+    out[6] = markerDepth
+}
+
+/** Track target depth crisply both inward and outward so the reticle stays fused in stereo VR. */
+internal fun stepReticleDepth(
+    current: Float,
+    targetDepth: Float,
+    dt: Float,
+    snap: Boolean = false
+): Float {
+    val goal = if (targetDepth.isFinite()) targetDepth.coerceIn(4.5f, 110f) else SweepAim.MARK_DEPTH
+    if (snap || !dt.isFinite() || dt <= 0f || !current.isFinite()) return goal
+    val cur = current.coerceIn(4.5f, 110f)
+    val step = dt.coerceIn(0f, 0.25f)
+    val rate = if (goal < cur) 18f else 10f
+    return (cur + (goal - cur) * (1f - exp(-rate * step))).coerceIn(4.5f, 110f)
+}
+
+/** Sample the projected tow between its two sockets, in metres, with +Y up and +Z aft. */
+internal object ChainCatenary {
+    const val MAX_SEGMENTS = 4
+
+    fun segmentCount(length: Float): Int = if (length > 18f) MAX_SEGMENTS else 1
+
+    fun samplePoint(
+        u: Float,
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        chordLen: Float, time: Float, slot: Int, progress: Float,
+        out: FloatArray
+    ) {
+        // Copy the sockets exactly, even when the endpoint magnitudes differ greatly.
+        if (u <= 0f || u >= 1f) {
+            out[0] = if (u <= 0f) x0 else x1
+            out[1] = if (u <= 0f) y0 else y1
+            out[2] = if (u <= 0f) z0 else z1
+            return
+        }
+        val w = 4f * u * (1f - u)
+        val baseSag = (.068f * chordLen).coerceIn(1.3f, 7.2f)
+        val strain = 1f + .14f * sin(time * 1.35f + slot * 1.73f)
+        val releaseWhip = if (progress > 0f) 1f + 1.55f * sin(progress.coerceIn(0f, 1f) * 3.1415927f) else 1f
+        val sagY = baseSag * strain * releaseWhip * w
+        val slipZ = (.024f * chordLen).coerceIn(.35f, 2.5f) * w
+        val tremor = .16f * sin(time * 5.2f + u * 6.2831853f + slot * 1.1f) * w
+        out[0] = x0 + (x1 - x0) * u + tremor
+        out[1] = y0 + (y1 - y0) * u - sagY
+        out[2] = z0 + (z1 - z0) * u + slipZ
+    }
+
+    fun segmentAsset(segLen: Float, totalLen: Float, progress: Float, fastened: Boolean): String =
+        DetailLevel.chainAsset(segLen, totalLen, progress, fastened)
+
+    fun segmentSpan(asset: String, segLen: Float, heavy: Boolean): Float =
+        DetailLevel.chainSpan(asset, segLen, heavy)
+}
+
+internal const val SKY_ENVELOPE_START = 300f
+internal const val SKY_ENVELOPE_MARGIN = 62f
+
+/** Compress the farthest surface smoothly inside the sun, preserving its angular extent. */
+internal fun skyEnvelopeFactor(maxFarRadius: Float): Float {
+    if (maxFarRadius <= SKY_ENVELOPE_START) return 1f
+    val excess = maxFarRadius - SKY_ENVELOPE_START
+    return (SKY_ENVELOPE_START + SKY_ENVELOPE_MARGIN * excess / (SKY_ENVELOPE_MARGIN + excess)) / maxFarRadius
+}
+
+/** Conservative GLB sphere radii in half-size units, including far meshes. */
+internal fun actorBoundRadiusFactor(kind: GameKind, slot: Int = 0): Float = when (kind) {
+    GameKind.WHALE -> 1.16f
+    GameKind.WOUND -> 1.60f
+    GameKind.TURRET -> 1.36f
+    GameKind.SHIP, GameKind.BOW, GameKind.STERN -> 1.05f
+    GameKind.ISLAND -> if (slot % 4 == 1) 1.92f else 2.98f
+    GameKind.ARCH -> 2.20f
+    GameKind.ICE -> 1.62f
+    GameKind.RUIN -> 1.48f
+    GameKind.CINDER -> 1.15f
+    GameKind.JELLY -> 1.54f
+    GameKind.RAY -> 1.06f
+    GameKind.ECLIPSE -> 1.36f
+    else -> 1.10f
+}
+
+internal fun skyCoordinate(eye: Float, value: Float, alpha: Float): Float =
+    if (alpha == 1f) value else eye + (value - eye) * alpha
+
+/** One projection per frame, shared by both eyes. Keep all simulation coordinates physical. */
+internal class SkyEnvelope {
+    private var eyeX = 0f
+    private var eyeY = 0f
+    private var eyeZ = 0f
+    private var dive = 0f
+    private var scenic = false
+    private var rescue = false
+    private var convoyAlpha = 1f
+    // GameConvoy: three tug slots (3..5), then the flagship (1) carrying both bow lines.
+    private val shipAlpha = FloatArray(4)
+
+    private fun range(x: Float, y: Float, z: Float): Float {
+        val dx = x - eyeX
+        val dy = y - eyeY
+        val dz = z - eyeZ
+        return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+
+    fun farRadius(o: GameObject): Float {
+        val r = range(o.x, o.y, o.z)
+        if (o.kind == GameKind.CHAIN) {
+            val dx = o.x2 - o.x
+            val dy = o.y2 - o.y
+            val dz = o.z2 - o.z
+            val length = sqrt(dx * dx + dy * dy + dz * dz)
+            val key = DetailLevel.chain(o)
+            // Maximum local XZ radius of the three link meshes, rounded outwards.
+            val width = when (key) {
+                "chain" -> .005f
+                "chain_loose" -> .086f
+                else -> .0082f
+            }
+            return max(r, range(o.x2, o.y2, o.z2)) + width * DetailLevel.chainSpan(key, o.size, length)
+        }
+        val distance = if (o.kind == GameKind.ICE) max(r, range(o.x, GameIceSurface.height(o, dive), o.z)) else r
+        return distance + .5f * o.size * actorBoundRadiusFactor(o.kind, o.slot)
+    }
+
+    fun fadeAlpha(kind: GameKind, slot: Int, size: Float, x: Float, y: Float, z: Float): Float =
+        skyEnvelopeFactor(range(x, y, z) + .5f * size * actorBoundRadiusFactor(kind, slot))
+
+    private fun member(o: GameObject): Boolean = when (o.kind) {
+        // Untethered calves pass close to the rider and keep their own range.
+        GameKind.WHALE -> o.slot == 0
+        GameKind.WOUND -> true
+        GameKind.SHIP -> (rescue && (o.slot == 1 || o.slot in 3..5)) ||
+            (scenic && o.slot >= 3 && !o.targetable)
+        GameKind.ANCHOR, GameKind.CHAIN -> (scenic || rescue) && o.slot in 0..4 && !o.targetable
+        else -> false
+    }
+
+    fun update(g: Game, viewerX: Float, viewerY: Float, viewerZ: Float) {
+        eyeX = viewerX
+        eyeY = viewerY
+        eyeZ = viewerZ
+        dive = g.dive
+        scenic = g.time < GameConvoy.START
+        rescue = g.convoyActive
+        var far = 0f
+        val objects = g.objects
+        for (i in objects.indices) {
+            val o = objects[i]
+            if (o.age >= 0f && member(o)) far = max(far, farRadius(o))
+        }
+        convoyAlpha = skyEnvelopeFactor(far)
+        if (!rescue) return
+        shipAlpha.fill(1f)
+        for (i in objects.indices) {
+            val o = objects[i]
+            if (o.age < 0f || o.kind != GameKind.SHIP) continue
+            val index = if (o.slot == 1) 3 else o.slot - 3
+            if (index !in shipAlpha.indices) continue
+            // Keep combat at forward depths through 120 m unscaled. Far off-axis escorts join by 260 m.
+            val blend = max(ramp(-o.z, 120f, 230f), ramp(farRadius(o), 236f, 260f))
+            shipAlpha[index] = if (blend >= 1f) convoyAlpha else 1f + (convoyAlpha - 1f) * blend
+        }
+    }
+
+    fun alpha(o: GameObject): Float {
+        val group = when {
+            rescue && o.kind == GameKind.SHIP && o.slot == 1 -> shipAlpha[3]
+            rescue && o.kind == GameKind.SHIP && o.slot in 3..5 -> shipAlpha[o.slot - 3]
+            // Guns, winches, shrouds and lock pins all carry the tug's stamp.
+            rescue && o.stamp in 160..162 &&
+                (o.kind == GameKind.TURRET || o.kind == GameKind.ANCHOR || o.kind == GameKind.COVER) ->
+                shipAlpha[o.stamp - 160]
+            member(o) -> convoyAlpha
+            else -> 1f
+        }
+        return min(group, skyEnvelopeFactor(farRadius(o)))
+    }
+
+    // Only a rescue line can straddle a close combat hull and a distant dorsal pin.
+    // Its two endpoints must follow their respective parents, including at release.
+    fun chainStartAlpha(o: GameObject, alpha: Float): Float {
+        if (!rescue || o.slot !in 0..4) return alpha
+        val upper = shipAlpha[min(o.slot, 3)]
+        // The released chain contracts to the lower endpoint as progress approaches 1.
+        return upper + (alpha - upper) * o.progress
+    }
 }
 
 /**
@@ -139,103 +418,6 @@ internal class EyeAimFilter {
 }
 
 /**
- * Schmitt-trigger pinch detector across both hands so controllerless players can rest
- * either hand comfortably in their lap, pinch to sweep-lock with their eyes, and release to fire.
- */
-internal class HandPinchTrigger {
-    companion object {
-        const val ENGAGE = 0.68f
-        const val RELEASE = 0.42f
-        const val AUTO_RELEASE_S = 2.4f
-        private const val LOSS_GRACE_S = 0.12f
-    }
-
-    private class HandState {
-        var active = false
-        var missingTime = 0f
-        var holdTime = 0f
-        var autoUnstuck = false
-
-        fun update(dt: Float, ready: Boolean, value: Float, auto: Boolean): Boolean {
-            if (!auto) autoUnstuck = false
-            if (!ready || !value.isFinite()) {
-                if (active || autoUnstuck) {
-                    missingTime += dt
-                    if (missingTime >= LOSS_GRACE_S) {
-                        active = false
-                        holdTime = 0f
-                        autoUnstuck = false
-                        missingTime = 0f
-                    }
-                }
-                return active
-            }
-            missingTime = 0f
-            if (autoUnstuck) {
-                if (value <= RELEASE) {
-                    autoUnstuck = false
-                } else {
-                    active = false
-                    holdTime = 0f
-                    return false
-                }
-            }
-            val next = if (active) value > RELEASE else value >= ENGAGE
-            if (!next) {
-                active = false
-                holdTime = 0f
-                return false
-            }
-            holdTime += dt
-            if (auto && holdTime > AUTO_RELEASE_S) {
-                active = false
-                holdTime = 0f
-                autoUnstuck = true
-                return false
-            }
-            active = true
-            return true
-        }
-
-        fun reset() {
-            active = false
-            missingTime = 0f
-            holdTime = 0f
-            autoUnstuck = false
-        }
-    }
-
-    private val left = HandState()
-    private val right = HandState()
-
-    var pinched = false
-        private set
-    var pinchDuration = 0f
-        private set
-
-    fun reset() {
-        left.reset()
-        right.reset()
-        pinched = false
-        pinchDuration = 0f
-    }
-
-    fun update(
-        dt: Float,
-        leftReady: Boolean, leftValue: Float,
-        rightReady: Boolean, rightValue: Float,
-        auto: Boolean = false
-    ): Boolean {
-        val step = dt.coerceIn(0f, 0.25f)
-        val l = left.update(step, leftReady, leftValue, auto)
-        val r = right.update(step, rightReady, rightValue, auto)
-        pinched = l || r
-        pinchDuration = if (pinched) max(left.holdTime, right.holdTime) else 0f
-        return pinched
-    }
-}
-
-/**
  * Adaptive seated <-> standing eye-height tracker.
  *
  * Keeps the horizon and flight origin rock-steady during normal small head motion (< 14-18 cm),
@@ -300,250 +482,5 @@ internal class PostureHeight {
         val delta = if (abs(clamped) > absDy) dy else clamped
         originY += delta
         return delta
-    }
-}
-
-/**
- * Shared geometry and 3D ray hit-testing for the elevated look-down flight controls bar.
- * Button widths and spacing match `Controls` in `Panels.kt` 1:1 inside the `900.dp × 112.dp` panel.
- */
-internal object DeckBar {
-    const val WIDTH_DP = 900
-    const val HEIGHT_DP = 112
-    const val WIDTH_M = 1.64f
-    const val HEIGHT_M = WIDTH_M * HEIGHT_DP / WIDTH_DP
-    const val CENTER_X = 0f
-    const val CENTER_Y = -1.06f
-    const val CENTER_Z = -2.18f
-    const val PITCH_RAD = -0.43f
-
-    const val SLOT_PAUSE_W = 136
-    const val SLOT_MODE_W = 196
-    const val SLOT_CENTER_W = 136
-    const val SLOT_HOME_W = 144
-    const val SLOT_GAP_DP = 10
-
-    // Total inner row = 136 + 10 + 196 + 10 + 136 + 10 + 144 = 642 dp centered in 900 dp -> starts at 129 dp.
-    private const val ROW_LEFT_DP = (WIDTH_DP - (SLOT_PAUSE_W + SLOT_MODE_W + SLOT_CENTER_W + SLOT_HOME_W + 3 * SLOT_GAP_DP)) * 0.5f
-    private const val SPLIT_0_1 = ROW_LEFT_DP + SLOT_PAUSE_W + SLOT_GAP_DP * 0.5f // 270 dp
-    private const val SPLIT_1_2 = SPLIT_0_1 + SLOT_GAP_DP + SLOT_MODE_W             // 476 dp
-    private const val SPLIT_2_3 = SPLIT_1_2 + SLOT_GAP_DP + SLOT_CENTER_W           // 622 dp
-    private const val ROW_RIGHT_DP = ROW_LEFT_DP + 642f                             // 771 dp
-
-    fun hitSlot(u: Float, v: Float, expanded: Boolean): Int {
-        if (!u.isFinite() || !v.isFinite()) return -1
-        val xDp = u * WIDTH_DP
-        val yDp = v * HEIGHT_DP
-        if (!expanded) {
-            // Collapsed 96x48 dp pause pill centered at (450, 56) with comfortable gaze padding.
-            return if (xDp in 388f..512f && yDp in 18f..94f) 0 else -1
-        }
-        if (yDp !in 12f..100f) return -1
-        return when {
-            xDp in (ROW_LEFT_DP - 8f)..<SPLIT_0_1 -> 0
-            xDp in SPLIT_0_1..<SPLIT_1_2 -> 1
-            xDp in SPLIT_1_2..<SPLIT_2_3 -> 2
-            xDp in SPLIT_2_3..(ROW_RIGHT_DP + 8f) -> 3
-            else -> -1
-        }
-    }
-}
-
-/**
- * Intersect a 3D ray (origin P, direction D) in calibrated `FlightOrigin` space with the
- * tilted look-down `Controls` panel (`Quat(xAxis, PITCH_RAD)` at `CENTER`), writing normalized
- * panel coordinates `(u in 0..1 left-to-right, v in 0..1 top-to-bottom)` into `out`.
- */
-internal fun projectRayToDeck(
-    originX: Float, originY: Float, originZ: Float,
-    dirX: Float, dirY: Float, dirZ: Float,
-    out: FloatArray
-): Boolean {
-    if (!originX.isFinite() || !originY.isFinite() || !originZ.isFinite() ||
-        !dirX.isFinite() || !dirY.isFinite() || !dirZ.isFinite()
-    ) return false
-    val cosP = cos(DeckBar.PITCH_RAD)
-    val sinP = sin(DeckBar.PITCH_RAD)
-    // Panel front normal N = Quat(xAxis, pitch) * (0, 0, 1) = (0, -sinP, cosP).
-    val ny = -sinP
-    val nz = cosP
-    val denom = dirY * ny + dirZ * nz
-    if (denom >= -0.08f) return false
-    val dx = DeckBar.CENTER_X - originX
-    val dy = DeckBar.CENTER_Y - originY
-    val dz = DeckBar.CENTER_Z - originZ
-    val t = (dy * ny + dz * nz) / denom
-    if (!t.isFinite() || t <= 0.1f) return false
-    val hx = t * dirX - dx
-    val hy = t * dirY - dy
-    val hz = t * dirZ - dz
-    // Panel local +Y axis U = (0, cosP, sinP); Compose v=0 is top (+HEIGHT_M/2), v=1 is bottom (-HEIGHT_M/2).
-    val localY = hy * cosP + hz * sinP
-    out[0] = 0.5f + hx / DeckBar.WIDTH_M
-    out[1] = 0.5f - localY / DeckBar.HEIGHT_M
-    return true
-}
-
-/**
- * Dual head-pitch + eye-gaze tracker for the look-down `Controls` bar with jitter smoothing,
- * slight-nod + downward-eye trigger, and a 0.38s reading/blink hold timer.
- */
-internal class DeckGazeTracker {
-    companion object {
-        private const val HEAD_OPEN_Y = -0.30f
-        private const val HEAD_STAY_Y = -0.21f
-        private const val HEAD_NOD_GUARD_Y = -0.05f
-        private const val EYE_OPEN_Y = -0.37f
-        private const val EYE_STAY_Y = -0.27f
-        private const val HOLD_S = 0.38f
-        private const val SMOOTH_RATE = 20f
-    }
-
-    private val uvBuf = FloatArray(2)
-    private var hasUv = false
-    private var holdTime = 0f
-
-    var lookingDown = false
-        private set
-    var u = 0.5f
-        private set
-    var v = 0.5f
-        private set
-    var gazeOnBar = false
-        private set
-    var gazeVisible = false
-        private set
-    var hoveredSlot = -1
-        private set
-
-    fun reset() {
-        hasUv = false
-        holdTime = 0f
-        lookingDown = false
-        u = 0.5f
-        v = 0.5f
-        gazeOnBar = false
-        gazeVisible = false
-        hoveredSlot = -1
-    }
-
-    fun update(
-        dt: Float,
-        inMenu: Boolean,
-        headX: Float, headY: Float, headZ: Float,
-        headDirX: Float, headDirY: Float, headDirZ: Float,
-        eyeActive: Boolean = false,
-        eyeX: Float = headX, eyeY: Float = headY, eyeZ: Float = headZ,
-        eyeDirX: Float = headDirX, eyeDirY: Float = headDirY, eyeDirZ: Float = headDirZ
-    ) {
-        if (inMenu) {
-            reset()
-            return
-        }
-        val step = dt.coerceIn(0f, 0.25f)
-        val rx = if (eyeActive) eyeX else headX
-        val ry = if (eyeActive) eyeY else headY
-        val rz = if (eyeActive) eyeZ else headZ
-        val rdx = if (eyeActive) eyeDirX else headDirX
-        val rdy = if (eyeActive) eyeDirY else headDirY
-        val rdz = if (eyeActive) eyeDirZ else headDirZ
-
-        val hit = projectRayToDeck(rx, ry, rz, rdx, rdy, rdz, uvBuf) &&
-            uvBuf[0] in -0.35f..1.35f && uvBuf[1] in -1.25f..2.25f
-        if (hit) {
-            if (!hasUv || step <= 0f) {
-                u = uvBuf[0]
-                v = uvBuf[1]
-                hasUv = true
-            } else {
-                val alpha = 1f - exp(-SMOOTH_RATE * step)
-                u += (uvBuf[0] - u) * alpha
-                v += (uvBuf[1] - v) * alpha
-            }
-        } else {
-            hasUv = false
-        }
-
-        gazeOnBar = hasUv && u in -0.04f..1.04f && v in -0.25f..1.25f
-        gazeVisible = hasUv && u in 0f..1f && v in 0f..1f
-
-        val openTrigger = headDirY < HEAD_OPEN_Y ||
-            (headDirY < HEAD_NOD_GUARD_Y && (gazeOnBar || (eyeActive && eyeDirY < EYE_OPEN_Y)))
-        if (openTrigger) {
-            lookingDown = true
-            holdTime = HOLD_S
-        } else if (lookingDown) {
-            val leaving = headDirY > HEAD_STAY_Y && !gazeOnBar && (!eyeActive || eyeDirY > EYE_STAY_Y)
-            if (!leaving) {
-                holdTime = HOLD_S
-            } else {
-                holdTime -= step
-                if (holdTime <= 0f) {
-                    lookingDown = false
-                    holdTime = 0f
-                }
-            }
-        }
-
-        hoveredSlot = if (hasUv) DeckBar.hitSlot(u, v, lookingDown) else -1
-    }
-}
-
-/**
- * Deduplicates hardware lap-pinch / trigger clicks on the look-down `Controls` bar against
- * Compose `.clickable` pointer-up callbacks across any hold duration, and suppresses stray
- * weapon firing until the activating press is fully released.
- */
-internal class DeckClickGate {
-    companion object {
-        private const val POST_RELEASE_COOLDOWN_S = 0.45f
-    }
-
-    private var wasPressed = false
-    private var pressConsumed = false
-    private var cooldown = 0f
-    var suppressingWeapon = false
-        private set
-
-    fun reset() {
-        wasPressed = false
-        pressConsumed = false
-        cooldown = 0f
-        suppressingWeapon = false
-    }
-
-    /** Returns the deck slot (`0..3`) activated on a fresh hardware press, or `-1`. */
-    fun update(dt: Float, hoveredSlot: Int, hardwarePressed: Boolean): Int {
-        val step = dt.coerceIn(0f, 0.25f)
-        if (!hardwarePressed) {
-            pressConsumed = false
-            suppressingWeapon = false
-            if (cooldown > 0f) cooldown = (cooldown - step).coerceAtLeast(0f)
-            wasPressed = false
-            return -1
-        }
-        if (pressConsumed) {
-            // Pin cooldown until after release so Compose's pointer-up .clickable never double-toggles.
-            cooldown = POST_RELEASE_COOLDOWN_S
-            wasPressed = true
-            return -1
-        }
-        if (cooldown > 0f) cooldown = (cooldown - step).coerceAtLeast(0f)
-        val rising = !wasPressed
-        wasPressed = true
-        if (rising && hoveredSlot >= 0 && cooldown <= 0f) {
-            pressConsumed = true
-            suppressingWeapon = true
-            cooldown = POST_RELEASE_COOLDOWN_S
-            return hoveredSlot
-        }
-        return -1
-    }
-
-    /** Returns true only for standalone Compose `.clickable` events not already handled by hardware press. */
-    fun allowComposeClick(): Boolean {
-        if (pressConsumed || cooldown > 0f) return false
-        cooldown = POST_RELEASE_COOLDOWN_S
-        return true
     }
 }

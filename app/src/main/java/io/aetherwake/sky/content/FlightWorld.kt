@@ -1,6 +1,7 @@
 package io.aetherwake.sky.content
 
 import android.util.Log
+import android.util.SparseArray
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
@@ -18,7 +19,6 @@ private val modelNames=GameKind.entries.map {
 private val GameObject.hasModel get() = modelNames[kind.ordinal]!=null
 private fun GameObject.model(far:Boolean):String = when(kind) {
     DRAGON->"dragon"
-    CHAIN->DetailLevel.chain(this)
     DEBRIS->if(slot%3==1)"wreck_rib" else "wreck_plate"
     ISLAND->if(slot%4==1) { if(far)"beacon_far" else "beacon" } else if(far)"island_far" else "island"
     WHALE->if(slot==0) "whale" else "whale_far"
@@ -60,15 +60,74 @@ private fun hasExplosionNear(
     return false
 }
 
+/** The retention pass and the drawing pass share the same projected sockets and split. */
+internal class ChainChord {
+    var sourceIndex=0
+    private var sx=0f
+    private var sy=0f
+    private var sz=0f
+    private var ex=0f
+    private var ey=0f
+    private var ez=0f
+    var length=0f
+        private set
+    var count=1
+        private set
+    var eyeYaw=0f
+    var eyePitch=0f
+
+    fun project(o:GameObject,skyEnvelope:SkyEnvelope?,viewerX:Float,viewerY:Float,viewerZ:Float) {
+        val endAlpha=skyEnvelope?.alpha(o) ?: 1f
+        val startAlpha=skyEnvelope?.chainStartAlpha(o,endAlpha) ?: 1f
+        sx=skyCoordinate(viewerX,o.x,startAlpha)
+        sy=skyCoordinate(viewerY,o.y,startAlpha)
+        sz=skyCoordinate(viewerZ,o.z,startAlpha)
+        ex=skyCoordinate(viewerX,o.x2,endAlpha)
+        ey=skyCoordinate(viewerY,o.y2,endAlpha)
+        ez=skyCoordinate(viewerZ,o.z2,endAlpha)
+        val dx=ex-sx
+        val dy=ey-sy
+        val dz=ez-sz
+        length=sqrt(dx*dx+dy*dy+dz*dz)
+        count=ChainCatenary.segmentCount(length)
+    }
+
+    fun actorId(id:Int,seg:Int)=if(count==1)id else -100_000-id*ChainCatenary.MAX_SEGMENTS-seg
+
+    fun sample(u:Float,o:GameObject,time:Float,out:FloatArray) =
+        ChainCatenary.samplePoint(u,sx,sy,sz,ex,ey,ez,length,time,o.slot,o.progress,out)
+
+    // Ease the collar back to the dorsal rig as the released link leaves the socket.
+    fun engagement(pin:GameObject,line:GameObject):Float {
+        val dx=pin.x-line.x2
+        val dy=pin.y-line.y2
+        val dz=pin.z-line.z2
+        return smoothStep(.25f*pin.size*pin.size,0f,dx*dx+dy*dy+dz*dz)
+    }
+}
+
 /** Preserve the first wake per wing even if the effect has a delayed start.
  * Only modeled subjects of nonnegative age can retain a pooled actor. */
-internal inline fun retainActors(objects:List<GameObject>,wakes:Array<GameObject?>,retain:(Int)->Unit) {
+internal inline fun retainActors(
+    objects:List<GameObject>,wakes:Array<GameObject?>,
+    chords:MutableList<ChainChord> = ArrayList(),skyEnvelope:SkyEnvelope?=null,
+    viewerX:Float=0f,viewerY:Float=0f,viewerZ:Float=0f,retain:(Int)->Unit
+):Int {
     wakes.fill(null)
+    var chainIndex=0
     for(i in objects.indices) {
         val o=objects[i]
         if(o.kind==WAKE && o.slot in wakes.indices && wakes[o.slot]==null)wakes[o.slot]=o
-        if(o.age>=0f && o.hasModel)retain(o.id)
+        if(o.age<0f || !o.hasModel)continue
+        if(o.kind==CHAIN) {
+            if(chainIndex==chords.size)chords.add(ChainChord())
+            val chord=chords[chainIndex++]
+            chord.sourceIndex=i
+            chord.project(o,skyEnvelope,viewerX,viewerY,viewerZ)
+            for(seg in 0 until chord.count)retain(chord.actorId(o.id,seg))
+        } else retain(o.id)
     }
+    return chainIndex
 }
 
 /** The calibration is a reference frame. Movement remains in metres, even on the eye pass. */
@@ -90,7 +149,13 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
     // enclosing sky or light helper finishes construction. Own each immediately.
     private val scenery=FlightResources()
     private val pools=mutableMapOf<String,MutableList<Actor>>()
-    private val active=mutableMapOf<Int,Actor>()
+    private val active=SparseArray<Actor>()
+    // Chords follow the order of live lines in g.objects. Reuse the previous knot as
+    // the next section's start so each join is sampled once and is bit-identical.
+    private val chainChords=MutableList(12) { ChainChord() }
+    private val chainPoint=FloatArray(3)
+    private val chainTwists=Array(ChainCatenary.MAX_SEGMENTS) { Quat(yAxis,it*.7854f) }
+    private val dorsalLines=arrayOfNulls<ChainChord>(5)
     private val fading=ArrayList<Actor>(16)
     private var hasLastFrame=false
     private var lastDrawTime=0f
@@ -100,7 +165,13 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
     private val markers=mutableListOf<Entity>()
     private val markerMode=mutableListOf<Int>()
     private val markerPoses=mutableListOf<SightPose>()
+    private val markerPoseBuf=FloatArray(7)
+    private val skyEnvelope=SkyEnvelope()
+    private var viewerX=0f
+    private var viewerY=0f
+    private var viewerZ=0f
     private val reticlePose=SightPose()
+    private var reticleDepth=SweepAim.MARK_DEPTH
     private val titlePosition=Vector3(-1.24f,.171f,-2.37f)
     private val galleryPosition=Vector3(-1.342f,.031f,-2.48f)
     private val pausePosition=Vector3(-.67f,.031f,-2.32f)
@@ -194,12 +265,15 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
         silkView.follow(position)
         val local=origin.convertRotationFrom(orientation,null)
         val eye=origin.convertPositionFrom(position,null)
+        viewerX=eye.x
+        viewerY=eye.y
+        viewerZ=eye.z
         sweep.eye(eye.x,eye.y,eye.z)
         listener.move(eye.x,eye.y,eye.z,local.x,local.y,local.z,local.w)
         val v=local.rotateVector(forward)
         val headX:Float
         val headY:Float
-        if(projectRayToAim(eye.x,eye.y,eye.z,v.x,v.y,v.z,rayBuf)) {
+        if(projectRayToAim(eye.x,eye.y,eye.z,v.x,v.y,v.z,rayBuf,reticleDepth)) {
             headX=rayBuf[0]
             headY=rayBuf[1]
         } else {
@@ -216,7 +290,7 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
                 lastEyePosX=ePos.x; lastEyePosY=ePos.y; lastEyePosZ=ePos.z
                 lastEyeDirX=eDir.x; lastEyeDirY=eDir.y; lastEyeDirZ=eDir.z
                 hasLastEyeRay=true
-                val hit=projectRayToAim(ePos.x,ePos.y,ePos.z,eDir.x,eDir.y,eDir.z,rayBuf)
+                val hit=projectRayToAim(ePos.x,ePos.y,ePos.z,eDir.x,eDir.y,eDir.z,rayBuf,reticleDepth)
                 eyeFilter.update(dt,rayBuf[0],rayBuf[1],hit,eyeTimestamp)
             } else {
                 eyeFilter.update(dt,0f,0f,false,0L)
@@ -347,6 +421,7 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
         private var lastPitch=0f
         private var lastRoll=0f
         private var lastTrail=0f
+        private var lastSkyAlpha=1f
         private var vx=0f
         private var vy=0f
         private var vz=0f
@@ -433,6 +508,7 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
                 lastPitch=inheritFrom.lastPitch
                 lastRoll=inheritFrom.lastRoll
                 lastTrail=inheritFrom.lastTrail
+                lastSkyAlpha=inheritFrom.lastSkyAlpha
                 vx=inheritFrom.vx
                 vy=inheritFrom.vy
                 vz=inheritFrom.vz
@@ -460,33 +536,54 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
             visible(true)
         }
 
+        fun updateChain(o:GameObject,time:Float,seg:Int,count:Int,
+                        x:Float,y:Float,z:Float,dx:Float,dy:Float,dz:Float,segLen:Float) {
+            val midZ=z+dz*.5f
+            place(x+dx*.5f,y+dy*.5f,midZ)
+            angles.write(dx,dy,dz,seg.toFloat()) {
+                // Rotate local +Y onto the tangent, then compose the link twist in
+                // local space. Expand the product to avoid temporary axes and quats.
+                val horizontal=sqrt(dx*dx+dz*dz)
+                val half=.5f*atan2(horizontal,dy)
+                val s=sin(half)
+                val c=cos(half)
+                val qx=if(horizontal==0f)s else dz/horizontal*s
+                val qz=if(horizontal==0f)0f else -dx/horizontal*s
+                val twist=chainTwists[seg]
+                transform.setQuaternion(Quat(qx*twist.w-qz*twist.y,c*twist.y,
+                    qz*twist.w+qx*twist.y,c*twist.w))
+            }
+            // Each GLB spans [-.5, .5] on Y. Overlap only the crowns of adjacent sections.
+            val span=ChainCatenary.segmentSpan(key,segLen,o.size>=.5f)
+            val height=if(count==1)segLen else segLen*1.028f
+            scaling.write(span,height,span) { transform.setScaleVector(Vector3(span,height,span)) }
+            colored?.shade(.78f+.22f*atmosphere.redLight,.78f+.22f*atmosphere.greenLight,
+                .78f+.22f*atmosphere.blueLight)
+            colored?.haze(max(0f,-midZ),atmosphere,time,o.slot)
+        }
+
         fun update(o:GameObject,g:Game,dt:Float) {
             val size=o.size
             lastObject=o
             lastKind=o.kind
-            if(o.kind==CHAIN) {
-                val dx=o.x2-o.x; val dy=o.y2-o.y; val dz=o.z2-o.z
-                val len=sqrt(dx*dx+dy*dy+dz*dz).coerceAtLeast(.001f)
-                val span=DetailLevel.chainSpan(key,size,len)
-                place(o.x+dx*.5f,o.y+dy*.5f,o.z+dz*.5f)
-                val vertical=abs(dx)+abs(dz)<.00001f
-                val angle=acos((dy/len).coerceIn(-1f,1f))
-                angles.write(if(vertical)1f else dz,0f,if(vertical)0f else -dx,angle) {
-                    transform.setQuaternion(Quat(if(vertical)xAxis else Vector3(dz,0f,-dx),angle))
-                }
-                scaling.write(span,len,span) { transform.setScaleVector(Vector3(span,len,span)) }
-                colored?.shade(.78f+.22f*atmosphere.redLight,.78f+.22f*atmosphere.greenLight,
-                    .78f+.22f*atmosphere.blueLight)
-                colored?.haze(max(0f,-o.z-.5f*dz),atmosphere,g.time,o.slot)
-                return
-            }
+            lastSkyAlpha=skyEnvelope.alpha(o)
             actorAge+=dt
             val y=when {
                 dragon -> o.y+motion.heave
                 o.kind==ICE && iceWater!=null -> GameIceSurface.height(o,g.dive)
                 else -> o.y
             }
-            val pitch=if(dragon) o.pitch+motion.nod else o.pitch
+            var yaw=o.yaw
+            var pitch=if(dragon) o.pitch+motion.nod else o.pitch
+            if(o.kind==ANCHOR && !o.targetable && o.slot in dorsalLines.indices) {
+                val line=dorsalLines[o.slot]
+                if(line!=null) {
+                    val pull=line.engagement(o,g.objects[line.sourceIndex])
+                    val turn=line.eyeYaw-yaw
+                    yaw+=pull*atan2(sin(turn),cos(turn))
+                    pitch+=pull*(line.eyePitch-pitch)
+                }
+            }
             if(hasLastPos && dt>1e-4f) {
                 val instVx=((o.x-lastX)/dt).coerceIn(-90f,90f)
                 val instVy=((y-lastY)/dt).coerceIn(-60f,60f)
@@ -503,17 +600,17 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
             lastSlot=o.slot
             lastSize=size
             lastX=o.x; lastY=y; lastZ=o.z
-            lastYaw=o.yaw; lastPitch=pitch; lastRoll=o.roll
+            lastYaw=yaw; lastPitch=pitch; lastRoll=o.roll
             lastTrail=o.trail
             hasLastPos=true
-            val appear=if(spawnedInFlight && o.kind.hasMistEnvelope()) {
+            val appear=if(spawnedInFlight && o.kind.hasMistEnvelope() && o.z< -95f) {
                 smoothStep(0f,o.kind.appearDuration(),actorAge)
             } else 1f
             lastAppear=appear
-            val scaleFactor=.22f+.78f*appear
+            // Haze follows the physical track. Project only at the final pose write.
             val extraHaze=(1f-appear)*APPEAR_MIST_RANGE
-            renderSubject(o.kind,o.slot,size,o.x,y,o.z,o.yaw,pitch,o.roll,o.flash,o.trail,
-                scaleFactor,extraHaze,appear,g,dt)
+            renderSubject(o.kind,o.slot,size,o.x,y,o.z,yaw,pitch,o.roll,o.flash,o.trail,
+                lastSkyAlpha,extraHaze,appear,g,dt)
         }
 
         fun updateFadeOut(g:Game,dt:Float):Boolean {
@@ -527,17 +624,18 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
             if(lastX*lastX+lastY*lastY+lastZ*lastZ<2.25f)return false
             val fadeOut=1f-smoothStep(0f,FADE_OUT_DURATION,fadeTime)
             val envelope=fadeOut*lastAppear
-            val scaleFactor=(.22f+.78f*lastAppear)*(.25f+.75f*fadeOut)
+            // A departing escort keeps its last group projection as it drifts into the mist.
+            val alpha=min(lastSkyAlpha,skyEnvelope.fadeAlpha(lastKind,lastSlot,lastSize,lastX,lastY,lastZ))
             val extraHaze=(1f-fadeOut)*EXIT_MIST_RANGE+(1f-lastAppear)*APPEAR_MIST_RANGE
             renderSubject(lastKind,lastSlot,lastSize,lastX,lastY,lastZ,lastYaw,lastPitch,lastRoll,
-                0f,lastTrail,scaleFactor,extraHaze,envelope,g,dt)
+                0f,lastTrail,alpha,extraHaze,envelope,g,dt)
             return true
         }
 
         private fun renderSubject(
             kind:GameKind,slot:Int,size:Float,
             x:Float,y:Float,z:Float,yaw:Float,pitch:Float,roll:Float,
-            amber:Float,trail:Float,scaleFactor:Float,extraHaze:Float,envelope:Float,
+            amber:Float,trail:Float,skyAlpha:Float,extraHaze:Float,envelope:Float,
             g:Game,dt:Float
         ) {
             val k=when(kind) {
@@ -550,8 +648,9 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
             val light=if(kind==TURRET || kind==CORE || kind==COVER || kind==ANCHOR) 1f
                 else if(kind==SHIP || kind==BOW || kind==STERN || kind==DEBRIS) .78f+.22f*modelLight
                 else modelLight
-            val scale=max(.001f,k*scaleFactor)
-            place(x,y,z)
+            val scale=max(.001f,k*skyAlpha)
+            place(skyCoordinate(viewerX,x,skyAlpha),skyCoordinate(viewerY,y,skyAlpha),
+                skyCoordinate(viewerZ,z,skyAlpha))
             angles.write(yaw,pitch,roll) {
                 rotation=attitude(yaw,pitch,roll)
                 transform.setQuaternion(rotation)
@@ -663,24 +762,30 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
     // Each slot can switch between four separate marker entities.
     private class SightPose {
         private val position=VectorState()
+        private val angles=VectorState()
         private val scaling=VectorState()
         fun invalidate() {
             position.invalidate()
+            angles.invalidate()
             scaling.invalidate()
         }
-        fun place(entity:Entity,x:Float,y:Float,z:Float,scale:Float) {
+        fun place(entity:Entity,x:Float,y:Float,z:Float,yaw:Float,pitch:Float,scale:Float) {
             position.write(x,y,z) { entity.pose.setPosition(Vector3(x,y,z)) }
+            angles.write(yaw,pitch,0f) { entity.pose.setQuaternion(attitude(yaw,pitch,0f)) }
             scaling.write(scale,scale,scale) { entity.pose.setScaleVector(Vector3(scale)) }
         }
     }
 
-    private fun target(o:GameObject,n:Int) {
+    // Preserve the GLBs' native opaque unlit material and normal depth writes.
+    private fun target(o:GameObject,n:Int,g:Game):Float {
         val modes=targetModes
         val at=n*modes.size
         if(at>=markers.size) {
             val group=FlightResources.acquire { rollback ->
                 modes.map { key ->
-                    rollback.own(instance(key,scene)) { if(it.valid)it.destroy() }.also { it.enabled=false }
+                    rollback.own(instance(key,scene)) { if(it.valid)it.destroy() }.also {
+                        it.enabled=false
+                    }
                 }
             }
             markers.addAll(group)
@@ -700,16 +805,53 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
             markers[at+mode].enabled=true
             markerMode[n]=mode
         }
-        // Draw the marker in front of the hardware, exactly on its sightline.
-        val f=min(1f,-SweepAim.MARK_DEPTH/o.z)
-        val scale=max(.041f*(-o.z),o.size*1.18f).coerceAtMost(-o.z*.141f)
-        markerPoses[n].place(markers[at+mode],o.x*f,o.y*f,o.z*f,
-            scale*f*(if(o.focused)1.04f+.055f*sin(11*clock) else 1f))
+        val pulse=if(o.focused)1.04f+.055f*sin(11*clock) else 1f
+        val hullClear=computeParentHullClearDist(g,o,viewerX,viewerY,viewerZ)
+        computeTargetMarkerPose(o.kind,o.x,o.y,o.z,o.size,viewerX,viewerY,viewerZ,pulse,markerPoseBuf,
+            maxClearDist=hullClear)
+        markerPoses[n].place(markers[at+mode],markerPoseBuf[0],markerPoseBuf[1],markerPoseBuf[2],
+            markerPoseBuf[3],markerPoseBuf[4],markerPoseBuf[5])
+        return markerPoseBuf[6]
     }
 
     private fun cancelFading() {
         for(i in fading.indices)fading[i].release()
         fading.clear()
+    }
+
+    private fun actorFor(o:GameObject,id:Int,model:String?=null,inFlight:Boolean=false):Actor {
+        val previous=active[id]
+        val key=model ?: o.model(DetailLevel.distant(o,previous?.distant==true))
+        if(previous!=null && previous.key==key)return previous
+        val actor=pools[key]?.firstOrNull { !it.inUse } ?: createActor(key)
+        actor.activate(previous==null && inFlight && o.kind.hasMistEnvelope(),o.kind,previous)
+        previous?.release()
+        active.put(id,actor)
+        actor.visible(true)
+        return actor
+    }
+
+    private fun drawChain(o:GameObject,chord:ChainChord,time:Float) {
+        chord.sample(0f,o,time,chainPoint)
+        for(seg in 0 until chord.count) {
+            val x=chainPoint[0]
+            val y=chainPoint[1]
+            val z=chainPoint[2]
+            chord.sample((seg+1f)/chord.count,o,time,chainPoint)
+            val dx=chainPoint[0]-x
+            val dy=chainPoint[1]-y
+            val dz=chainPoint[2]-z
+            val segLen=sqrt(dx*dx+dy*dy+dz*dz).coerceAtLeast(.001f)
+            val key=ChainCatenary.segmentAsset(segLen,chord.length,o.progress,o.fastenedTo!=null)
+            val actor=actorFor(o,chord.actorId(o.id,seg),key)
+            actor.updateChain(o,time,seg,chord.count,x,y,z,dx,dy,dz,segLen)
+            // The eye's local +Z points back up the last link, after sag and projection.
+            if(seg==chord.count-1 && time<GameConvoy.END && o.slot in dorsalLines.indices) {
+                chord.eyeYaw=atan2(-dx,-dz)
+                chord.eyePitch=atan2(dy,hypot(dx,dz))
+                dorsalLines[o.slot]=chord
+            }
+        }
     }
 
     fun draw(g:Game,dt:Float,paused:Boolean,head:Vector3?=null) {
@@ -724,6 +866,11 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
         menu.show(open)
         if(open) {
             val title=g.phase==GamePhase.TITLE
+            // Warm the four harbour tows gradually. No new bindings on a direct chapter start.
+            if(title) {
+                val target=min(4*ChainCatenary.MAX_SEGMENTS,(g.phaseTime*8f).toInt())
+                if((pools["chain_haul"]?.size ?: 0)<target)createActor("chain_haul",hidden=true)
+            }
             // Make room for the volume without moving the flight frame.
             val location=when {
                 title -> titlePosition
@@ -738,7 +885,8 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
         val clean=if(debuggable)CaptureFlags.cleanMode else CleanMode.OFF
         hud.show(!open && !clean.hideHud)
         deck.show(!open && !clean.hideHud)
-        reticle.show(!open && !cinematic && !clean.hideReticle)
+        val showReticle=!open && !cinematic && !clean.hideReticle
+        reticle.show(showReticle)
         lights.begin(g,dt)
         atmosphere.update(g,dt,lights,head)
         irradiance.update(atmosphere,heading)
@@ -747,7 +895,7 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
         val rest=when(g.phase) {
             GamePhase.TITLE->1f
             GamePhase.WON,GamePhase.LOST->0f
-            else->smoothStep(25.5f,23.3f,t)
+            else->smoothStep(25.5f,24f,t)
         }
         if(g.phase==GamePhase.WON || g.phase==GamePhase.LOST) {
             // Turn back to the returning pupil without steering at the menu.
@@ -756,15 +904,21 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
         } else motion.rider.watch(t,g.aimX,g.aimY,g.charge,g.lastHurt,g.eyePass,g.focused)
         motion.advance(dt,g.speed,g.flap,g.dive,rest,mount.roll,mount.pitch,g.turnIntent)
         val objects=g.objects
-        retainActors(objects,wingWakes) { id -> active[id]?.retained=true }
-        val iter=active.iterator()
-        while(iter.hasNext()) {
-            val actor=iter.next().value
+        skyEnvelope.update(g,viewerX,viewerY,viewerZ)
+        val chainCount=retainActors(objects,wingWakes,chainChords,skyEnvelope,viewerX,viewerY,viewerZ) { id ->
+            active[id]?.retained=true
+        }
+        // Drop the old representation before borrowing its actors for a split or merge.
+        for(i in active.size()-1 downTo 0) {
+            val actor=active.valueAt(i)
             if(actor.retained)actor.retained=false
             else {
-                iter.remove()
-                val canGracefulExit=!open && !timeJump && actor.hasLastPos &&
-                    actor.lastKind.hasMistEnvelope() && !actor.wasExpired() &&
+                active.removeAt(i)
+                // The two scenic tows leave off-screen. Retire the fleet with its chains so
+                // the harbour is clear before takeoff, even if the pilot looks to port.
+                val leavingFleet=t<GameConvoy.START && (actor.lastKind==WHALE || actor.lastKind==SHIP)
+                val canGracefulExit=!open && !timeJump && !leavingFleet && actor.hasLastPos &&
+                    actor.lastKind.hasMistEnvelope() && actor.lastZ< -85f && !actor.wasExpired() &&
                     !hasExplosionNear(objects,dt,actor.lastX,actor.lastY,actor.lastZ,actor.lastSize)
                 if(canGracefulExit) {
                     actor.beginFadeOut()
@@ -785,40 +939,59 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
             }
             fi--
         }
+        dorsalLines.fill(null)
+        for(i in 0 until chainCount) {
+            val chord=chainChords[i]
+            drawChain(objects[chord.sourceIndex],chord,t)
+        }
+        val inFlight=!open && t>1f && g.chapterTime>.30f
         var marks=0
+        var focusedDepth=Float.POSITIVE_INFINITY
+        var nearDist=.55f
+        var nearDepth=SweepAim.MARK_DEPTH
         for(i in objects.indices) {
             val o=objects[i]
             if(o.age<0f)continue
-            if(o.hasModel) {
-                val previous=active[o.id]
-                val key=o.model(DetailLevel.distant(o,previous?.distant==true))
-                val a=if(previous!=null && previous.key==key)previous else {
-                    val actor=pools[key]?.firstOrNull { !it.inUse } ?: createActor(key)
-                    val inFlightSpawn=previous==null && !open && t>1f && g.chapterTime>.30f &&
-                        o.kind.hasMistEnvelope()
-                    actor.activate(inFlightSpawn,o.kind,previous)
-                    if(previous!=null) {
-                        previous.release()
-                        active.remove(o.id)
-                    }
-                    active[o.id]=actor
-                    actor
-                }
-                a.visible(true)
-                a.update(o,g,dt)
+            if(o.kind!=CHAIN && o.hasModel) {
+                actorFor(o,o.id,inFlight=inFlight).update(o,g,dt)
             }
             if((o.targetable || o.engaged) && !open && !cinematic && !clean.hideMarkers &&
-                o.z< -1.3f && abs(o.x)<-o.z*1.55f && abs(o.y)<-o.z*1.25f)
-                target(o,marks++)
+                o.z< -1.3f && abs(o.x)<-o.z*1.55f && abs(o.y)<-o.z*1.25f) {
+                val markerDepth=target(o,marks++,g)
+                if(o.focused) {
+                    focusedDepth=min(focusedDepth,markerDepth)
+                } else if(!focusedDepth.isFinite()) {
+                    val aimDist=hypot(o.nx-g.aimX,o.ny-g.aimY)
+                    if(aimDist<nearDist) {
+                        nearDist=aimDist
+                        nearDepth=markerDepth
+                    }
+                }
+            }
         }
         for(i in marks until usedMarkers) {
             markers[i*targetModes.size+markerMode[i]].enabled=false
             markerMode[i]=-1
         }
         usedMarkers=marks
-        if(!open && !cinematic && !clean.hideReticle)reticlePose.place(reticle,
-            g.aimX*Game.SLOPE_X*4f,g.aimY*Game.SLOPE_Y*4f,-4f,if(g.focused).083f else .104f)
-        else reticlePose.invalidate()
+        val desiredReticleDepth=when {
+            focusedDepth.isFinite() -> focusedDepth
+            nearDist<.55f -> nearDepth+(SweepAim.MARK_DEPTH-nearDepth)*smoothStep(.20f,.55f,nearDist)
+            else -> SweepAim.MARK_DEPTH
+        }
+        reticleDepth=stepReticleDepth(reticleDepth,desiredReticleDepth,dt,timeJump)
+        if(showReticle) {
+            val rx=g.aimX*Game.SLOPE_X*reticleDepth
+            val ry=g.aimY*Game.SLOPE_Y*reticleDepth
+            val rz=-reticleDepth
+            val toEyeX=viewerX-rx
+            val toEyeY=viewerY-ry
+            val toEyeZ=viewerZ-rz
+            val rYaw=atan2(toEyeX,max(.001f,toEyeZ))
+            val rPitch=-atan2(toEyeY,max(.001f,hypot(toEyeX,toEyeZ)))
+            val scale=(if(g.focused).083f else .104f)*(reticleDepth/4f)
+            reticlePose.place(reticle,rx,ry,rz,rYaw,rPitch,scale)
+        } else reticlePose.invalidate()
         iceWater?.update(g,head)
         lights.weather(g,dt,atmosphere.bolt)
         lights.flush()
@@ -827,6 +1000,10 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
     fun clearActors() {
         motion=FlightMotion()
         clock=0f
+        viewerX=0f
+        viewerY=0f
+        viewerZ=0f
+        reticleDepth=SweepAim.MARK_DEPTH
         eyeFilter.reset()
         deckGaze.reset()
         hasLastEyeRay=false
@@ -840,7 +1017,7 @@ internal class FlightWorld private constructor(val stage:Entity,private val debu
         pools.values.forEach { it.forEach(Actor::rewind) }
         cancelFading()
         hasLastFrame=false
-        active.values.forEach(Actor::release)
+        for(i in 0 until active.size())active.valueAt(i).release()
         active.clear()
         if(::lights.isInitialized)lights.reset()
     }

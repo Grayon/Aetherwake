@@ -609,6 +609,69 @@ internal class LightField(parent:Entity,private val resources:FlightResources) {
         ray(tx,ty,tz,tip.x+dx,tip.y+dy,end,w*.83f,w*1.7f,half,zero)
     }
 
+    /** Stay within one 32-cell glow per target. Three additive octagons leave
+     * eight cells for the core flare or the bent discharges at a live winch. */
+    private fun targetGlow(o:GameObject,x:Float,y:Float,z:Float) {
+        val r=min(o.size*.72f,-o.z*.071f)
+        val inner=o.kind==COVER && o.slot==1
+        val winch=o.kind==ANCHOR && o.slot in 6..8
+        // Cull the rays with their sparks. Ordinary glows retain their own near cutoff.
+        if(cursor+128>limit || r<.0003f || z>-.22f)return
+        if(z>-.5f && (inner || winch || o.kind==CORE))return
+        val extent=-z*1.6f+1.46f*r
+        if(abs(x)>extent || abs(y)>extent)return
+        val phase=6.2831853f*seed(o.id,0)
+        when {
+            o.kind==COVER && (o.slot==0 || o.slot in 2..3) -> {
+                val beat=phase+2.7f*clock
+                val w=.46f+.09f*sin(beat)+.04f*cos(2f*beat)+.46f*o.flash
+                glow(x,y,z,.96f*r,rgba(w,.48f*w,.054f*w),rgba(.41f*w,.097f*w,.007f*w))
+            }
+            inner -> {
+                val damage=if(o.maxHp>0)1f-o.hp.toFloat()/o.maxHp else 0f
+                val w=.76f+.11f*sin(phase+15f*clock)+.06f*cos(phase+34f*clock)+
+                    .08f*damage+.53f*o.flash
+                // Cool plasma around the rim, white gold at the pressure seal.
+                spark(x,y,z,1.24f*r,rgba(.10f*w,.42f*w,.51f*w))
+                spark(x,y,z,.38f*r,rgba(.89f*w,.66f*w,.21f*w))
+                spark(x,y,z,.14f*r,rgba(w,.91f*w,.62f*w))
+            }
+            o.kind==CORE -> {
+                val w=.86f+.11f*sin(phase+19f*clock)+.07f*cos(phase+43f*clock)+.79f*o.flash
+                spark(x,y,z,1.46f*r,rgba(.59f*w,.15f*w,.011f*w))
+                spark(x,y,z,.48f*r,rgba(.88f*w,.73f*w,.36f*w))
+                spark(x,y,z,.18f*r,rgba(w,.97f*w,.81f*w))
+                val flare=rgba(.48f*w,.32f*w,.11f*w)
+                val span=r*(.71f+.23f*o.flash)
+                ray(x,y,z,x-span,y,z,.026f*r,0f,flare,zero)
+                ray(x,y,z,x+span,y,z,.026f*r,0f,flare,zero)
+            }
+            winch -> {
+                val w=.56f+.13f*sin(phase+26f*clock)+.09f*cos(phase+63f*clock)+.49f*o.flash
+                spark(x,y,z,.88f*r,rgba(.48f*w,.18f*w,.011f*w))
+                spark(x,y,z,.32f*r,rgba(.92f*w,.61f*w,.09f*w))
+                spark(x,y,z,.15f*r,rgba(.72f*w,w,1.4f*w))
+                for(i in 0..2) {
+                    val angle=phase+2.094395f*i+.55f*seed(o.id,i+1)
+                    val dx=cos(angle); val dy=sin(angle)
+                    val kick=sin(angle+clock*(29f+18f*seed(o.id,i+4)))
+                    val reach=r*(.67f+.19f*kick)
+                    val bend=.12f*r*kick
+                    val mx=x+.48f*reach*dx-bend*dy
+                    val my=y+.48f*reach*dy+bend*dx
+                    val arc=w*(.88f+.42f*kick)
+                    val hot=rgba(.73f*arc,arc,1.16f*arc)
+                    ray(x,y,z,mx,my,z,.024f*r,.016f*r,rgba(arc,.68f*arc,.19f*arc),hot)
+                    ray(mx,my,z,x+reach*dx,y+reach*dy,z,.016f*r,0f,hot,zero)
+                }
+            }
+            else -> {
+                val w=.33f*(1f+.34f*sin(o.id+clock*6f))+.47f*o.flash
+                glow(x,y,z,r,rgba(w,.15f*w,.021f*w),rgba(.31f*w,.049f*w,.004f*w))
+            }
+        }
+    }
+
     fun begin(g:Game,dt:Float) {
         cursor=0
         cycle++
@@ -630,7 +693,7 @@ internal class LightField(parent:Entity,private val resources:FlightResources) {
                 MISSILE,FIREBALL -> trail(o)
                 BEAM -> beam(o)
                 BURST -> bursts++
-                SHIP -> if(o.slot<2)hull=o
+                SHIP -> if(o.z< -8f && o.z> -110f && (hull==null || o.z>hull.z))hull=o
                 BOW -> bow=o
                 STERN -> stern=o
                 else -> Unit
@@ -657,12 +720,7 @@ internal class LightField(parent:Entity,private val resources:FlightResources) {
                 }
                 SHIP -> if(o.slot==1) searchLights(o)
                 CORE,COVER,TURRET,ANCHOR -> if(o.targetable || o.kind==CORE) {
-                    val p=if(o.kind==CORE) .84f else .33f
-                    val w=p*(1f+.34f*sin(o.id+clock*6f))+.47f*o.flash
-                    val r=min(o.size*.72f,-o.z*.071f)
-                    o.atEmitter { x,y,z ->
-                        glow(x,y,z+.004f*o.size,r,rgba(w,.15f*w,.021f*w),rgba(.31f*w,.049f*w,.004f*w))
-                    }
+                    o.atEmitter { x,y,z -> targetGlow(o,x,y,z+.004f*o.size) }
                 }
                 ECLIPSE -> corona(o)
                 BOW,STERN -> {

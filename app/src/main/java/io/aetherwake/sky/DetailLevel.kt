@@ -7,20 +7,29 @@ import kotlin.math.sqrt
  * Only distant silhouettes have a lighter mesh. Keep an overlap in angle and
  * range to avoid swapping each time a formation banks at the cut distance. */
 internal object DetailLevel {
-    // Short winch cables, the hanging fetter and its snapped remnant are
-    // physically different meshes. Never choose them by camera distance.
+    // A straight spoke is one segment. Only a released remnant can use
+    // the seven-link mesh, even if an intact line has short segments.
     fun chain(o:GameObject):String {
-        if(o.size<.5f)return "chain_haul"
         val dx=o.x2-o.x; val dy=o.y2-o.y; val dz=o.z2-o.z
-        return if(dx*dx+dy*dy+dz*dz<30f*30f)"chain_loose" else "chain"
+        val length=sqrt(dx*dx+dy*dy+dz*dz)
+        return chainAsset(length,length,o.progress,o.fastenedTo!=null)
     }
 
-    // Keep the two attachment points fixed. Cap stretching the wire when
-    // the winch pulls in so the holes through its links stay open.
-    fun chainSpan(asset:String,size:Float,length:Float):Float=when(asset) {
-        "chain"->164f*size
+    fun chainAsset(segLen:Float,totalLen:Float,progress:Float,fastened:Boolean):String=when {
+        totalLen<14f && progress>.1f && !fastened -> "chain_loose"
+        segLen>34f -> "chain"
+        else -> "chain_haul"
+    }
+
+    fun chainSpan(asset:String,size:Float,length:Float):Float=chainSpan(asset,length,size>=.5f)
+
+    // Gauge is already baked into each mesh. Both weights keep the same
+    // link proportions as the segment stretches between its sockets.
+    @Suppress("UNUSED_PARAMETER")
+    fun chainSpan(asset:String,length:Float,heavy:Boolean):Float=when(asset) {
+        "chain"->1.18f*length
         "chain_loose"->length
-        else->(96f*size).coerceIn(.8f*length,1.58f*length)
+        else->1.14f*length
     }
 
     fun distant(o:GameObject,wasFar:Boolean):Boolean {

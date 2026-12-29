@@ -112,13 +112,39 @@ class GameTest {
             assertTrue("rollAcc ${Math.toDegrees(maxRollAcc.toDouble())} deg/s^2 at $hz Hz",
                 Math.toDegrees(maxRollAcc.toDouble()) <= 220.0)
             assertTrue("yawRate ${Math.toDegrees(maxYawRate.toDouble())} deg/s at $hz Hz",
-                Math.toDegrees(maxYawRate.toDouble()) <= 50.0)
+                Math.toDegrees(maxYawRate.toDouble()) <= 44.0)
             assertTrue("latVel $maxLatVel m/s at $hz Hz", maxLatVel <= 3.0f)
             assertTrue("latAcc $maxLatAcc m/s^2 at $hz Hz", maxLatAcc <= 20.0f)
             g.start(GameChapter.PASS)
             assertEquals(startX, g.dragon.x, .00001f)
             assertEquals(startCourse, g.courseTurn, 0f)
             assertEquals(0f, g.courseHeading, 0f)
+        }
+    }
+
+    @Test fun bankAndYawLeadTheCameraThroughBothCanyonTurns() {
+        for (hz in listOf(30, 60, 72, 90, 120)) {
+            val g = Game()
+            g.start(GameChapter.PASS)
+            fun checkLead(start: Float, peak: Float) {
+                // Compare half-amplitude crossings so the stronger bank alone cannot pass.
+                val side = sign(peak)
+                val half = .5f * abs(peak)
+                var bankAt = Float.NaN
+                var yawAt = Float.NaN
+                while (!g.menu && g.time < start + 4f) {
+                    g.watch(1f / hz)
+                    if (g.time < start) continue
+                    if (bankAt.isNaN() && -side * g.dragon.roll >= .56f * half) bankAt = g.time
+                    if (yawAt.isNaN() && -side * g.dragon.yaw >= .43f * half) yawAt = g.time
+                    if (side * g.courseTurn >= half) break
+                }
+                assertTrue(side * g.courseTurn >= half)
+                assertTrue("Bank lead at $start s, $hz Hz: ${g.time - bankAt}", g.time - bankAt in .25f.. .40f)
+                assertTrue("Yaw lead at $start s, $hz Hz: ${g.time - yawAt}", g.time - yawAt in .25f.. .40f)
+            }
+            checkLead(76f, -.74f)
+            checkLead(87.5f, .86f)
         }
     }
 
@@ -161,7 +187,7 @@ class GameTest {
     }
 
     @Test fun spectatorFlightStaysSmoothAndDeterministicAcrossCombatAndLockSweeps() {
-        for (hz in listOf(60, 72)) {
+        for (hz in listOf(30, 60, 72, 90, 120)) {
             val a = Game()
             val b = Game()
             a.start(GameChapter.PASS)
@@ -210,7 +236,7 @@ class GameTest {
             assertTrue("spectator rollAcc ${Math.toDegrees(maxRollAcc.toDouble())} deg/s^2 @ ${hz}Hz",
                 Math.toDegrees(maxRollAcc.toDouble()) <= 220.0)
             assertTrue("spectator yawRate ${Math.toDegrees(maxYawRate.toDouble())} deg/s @ ${hz}Hz",
-                Math.toDegrees(maxYawRate.toDouble()) <= 50.0)
+                Math.toDegrees(maxYawRate.toDouble()) <= 44.0)
             assertTrue("spectator latVel $maxLatVel m/s @ ${hz}Hz", maxLatVel <= 3.0f)
             assertTrue("spectator latAcc $maxLatAcc m/s^2 @ ${hz}Hz", maxLatAcc <= 20.0f)
         }
@@ -219,38 +245,47 @@ class GameTest {
     @Test fun whaleCablesReachTheKeelAndReleaseWithTheWinch() {
         val game = Game()
         game.start(GameChapter.ABYSS)
-        val end = GameObject(-1, CHAIN, .1f)
-        var tows = 0
-        var winches = 0
-        var cut = false
-        while (game.time < 326f) {
+        var tugLinks = 0
+        var flagshipLinks = 0
+        val seenWinches = mutableSetOf<Int>()
+        val releasedWinches = mutableSetOf<Int>()
+        while (game.time < 355f) {
             game.watch(.05f)
             val objects = game.objects
             for (line in objects.filter { it.kind == CHAIN }) {
-                if (line.slot == 6) {
-                    val winch = objects.single { it.kind == ANCHOR && it.slot == 6 }
-                    assertFalse(winch.expired)
-                    val pin = objects.single { it.kind == ANCHOR && it.slot == 5 }
-                    assertEquals(pin.z, line.z2, .0001f)
-                    winches++
-                    continue
+                val pin = objects.firstOrNull { it.kind == ANCHOR && it.slot == line.slot }
+                if (line.slot in 0..2) {
+                    val winch = line.fastenedTo
+                    if (winch != null) {
+                        assertEquals(ANCHOR, winch.kind)
+                        assertEquals(6 + line.slot, winch.slot)
+                        assertFalse(winch.expired)
+                        assertNotNull(pin)
+                        assertEquals(winch.x, line.x, .001f)
+                        assertEquals(winch.y, line.y, .001f)
+                        assertEquals(winch.z, line.z, .001f)
+                        assertEquals(pin!!.x, line.x2, .001f)
+                        assertEquals(pin.y, line.y2, .001f)
+                        assertEquals(pin.z, line.z2, .001f)
+                        seenWinches += line.slot
+                        tugLinks++
+                    } else if (line.slot in seenWinches) {
+                        // Detached snapping chain falling loose from the whale's back.
+                        releasedWinches += line.slot
+                    }
+                } else if (line.slot in 3..4) {
+                    assertNotNull(pin)
+                    assertEquals(pin!!.x, line.x2, .001f)
+                    assertEquals(pin.y, line.y2, .001f)
+                    assertEquals(pin.z, line.z2, .001f)
+                    flagshipLinks++
                 }
-                val pin = objects.single { it.kind == ANCHOR && it.slot == line.slot }
-                assertEquals(pin.y, line.y, .0001f)
-                val ship = objects.single { it.kind == SHIP && it.slot == 3 + line.slot }
-                end.attach(ship, 0f, -.108f, .16f)
-                assertEquals(end.x, line.x2, .0001f)
-                assertEquals(end.y, line.y2, .0001f)
-                assertEquals(end.z, line.z2, .0001f)
-                assertTrue(line.y2 - line.y > 50f)
-                tows++
-            }
-            if (winches > 0 && objects.none { it.kind == CHAIN && it.slot == 6 }) {
-                assertFalse(objects.any { it.kind == ANCHOR && it.slot == 5 })
-                cut = true
             }
         }
-        assertTrue(tows > 5000 && winches > 80 && cut)
+        assertTrue("expected live tug-to-whale chains, got $tugLinks", tugLinks > 3000)
+        assertTrue("expected live flagship bow chains, got $flagshipLinks", flagshipLinks > 3000)
+        assertEquals(setOf(0, 1, 2), seenWinches)
+        assertEquals(setOf(0, 1, 2), releasedWinches)
     }
 
     @Test fun theTwoHullBlastsKeepTheirOwnOriginsAfterAFatalHit() {
@@ -634,7 +669,8 @@ class GameTest {
                 if (abs(lens.x / lens.z) < .65f && abs(lens.y / lens.z) < .24f) seen++
             }
         }
-        assertTrue(duration in 719..721)
+        // The full overlook lasts 7.4 s, followed by the three-second return to the pier.
+        assertTrue(duration in 532..534)
         assertTrue(seen > 220)
         assertTrue(g.speed > 0f && !g.harbourPass)
     }

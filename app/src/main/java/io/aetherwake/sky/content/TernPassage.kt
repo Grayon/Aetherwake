@@ -1,6 +1,7 @@
 package io.aetherwake.sky.content
 
 import io.aetherwake.sky.Game
+import io.aetherwake.sky.GameConvoy
 import io.aetherwake.sky.GameKind.*
 import kotlin.math.*
 
@@ -30,7 +31,7 @@ internal class TernPassage {
         val shot = when (t) {
             in 14.7f..23.47f -> 0
             in 94.28f..105.92f -> 1
-            in 484.04f..489.32f -> 2
+            in 484.04f..GameConvoy.BREACH_LAUNCH -> 2
             in 580.33f..588.90f -> 3
             in 742.18f..755.46f -> 4
             in 2082.3f..2095.76f -> 5
@@ -50,7 +51,8 @@ internal class TernPassage {
         when (shot) {
             0 -> cross(t - 14.7f, 8.77f, -1f, 25f, 7f, .279f, .082f, .24f)
             1 -> cross(t - 94.28f, 11.64f, 1f, 14.1f, 7f, .467f, -.077f, .52f)
-            2 -> cross(t - 484.04f, 5.28f, -1f, 21f, 5f, .425f, .106f, .94f)
+            // Scatter close overhead, clearing the hull before the whale surges.
+            2 -> cross(t - 484.04f, GameConvoy.BREACH_LAUNCH - 484.04f, -1f, 14f, 3f, .425f, .106f, .94f)
             3 -> cross(t - 580.33f, 8.57f, -1f, 15.7f, 8f, .295f, .124f, .51f)
             4 -> cross(t - 742.18f, 13.28f, 1f, 22f, 11f, .33f, .115f, .27f)
             else -> cross(t - 2082.3f, 13.46f, -1f, 16.8f, 18f, .32f, .056f, .36f)
