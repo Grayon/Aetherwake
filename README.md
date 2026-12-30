@@ -12,8 +12,9 @@
 ![Kotlin 2.1.20](https://img.shields.io/badge/Kotlin-2.1.20-7F52FF)
 ![Android API 35](https://img.shields.io/badge/Android-API_35_(arm64--v8a)-3DDC84)
 ![License: MIT](https://img.shields.io/badge/License-MIT-22C55E)
+[![GitHub Pages](https://img.shields.io/badge/GitHub_Pages-在线体验主页-E29A3B)](https://grayon.github.io/Aetherwake/)
 
-[宣传视频](#demo) · [特色画廊](#features) · [实机画面](#screenshots) · [快速上手](#first-flight) · [两幕十八章](#chapters) · [构建运行](#build) · [工程架构](#architecture) · [二次开发](CONTRIBUTING.md) · [项目展示报告](docs/SHOWCASE.md)
+[🌐 在线主页](https://grayon.github.io/Aetherwake/) · [宣传视频](#demo) · [特色画廊](#features) · [实机画面](#screenshots) · [快速上手](#first-flight) · [两幕十八章](#chapters) · [构建运行](#build) · [工程架构](#architecture) · [二次开发](CONTRIBUTING.md) · [项目展示报告](docs/SHOWCASE.md)
 
 <br />
 

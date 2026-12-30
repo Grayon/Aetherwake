@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>逐鲸 · AETHERWAKE — PICO OS 6 全空间飞行射击</title>
+  <meta name="description" content="云海尽头，有一座山在呼吸。两幕十八章 35 分钟原生 PICO Spatial SDK 6.3.4 全空间飞行射击，504 米巨鲲 1:1 尺度与 MIT KEMAR 实时双耳空间声场。" />
+  <meta name="theme-color" content="#040608" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="逐鲸 · AETHERWAKE — PICO Space Program 2026" />
+  <meta property="og:description" content="骑上翼龙，穿过一整场风暴，去一头鲸的眼里看日出。" />
+  <meta property="og:image" content="https://grayon.github.io/Aetherwake/assets/keyart.jpg" />
+  <meta property="og:url" content="https://grayon.github.io/Aetherwake/" />
+  <link rel="icon" type="image/png" href="./assets/icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500&family=Noto+Serif+SC:wght@300;500;700&family=Syne:wght@600;700&display=swap" />
+  <link rel="stylesheet" href="./pages/styles.css" />
+</head>
+<body>
+  <div class="film-grain" aria-hidden="true"></div>
+  <div class="chrome-top-fade" aria-hidden="true"></div>
+
+  <!-- Whisper-Quiet Floating Chrome -->
+  <a class="chrome-top-left" href="#opening-track" aria-label="逐鲸 Aetherwake 返回顶部">
+    <span class="chrome-mark-dot" aria-hidden="true"></span>
+    <span>AETHERWAKE / 逐鲸</span>
+  </a>
+
+  <div class="chrome-top-right">
+    <a class="chrome-link" href="https://grayon.github.io/">作品集总览 ↗</a>
+    <a class="chrome-link" href="https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-v2.4.0.apk">v2.4.0 APK ↘</a>
+    <button type="button" id="open-drawer-btn" class="chrome-menu-trigger" aria-haspopup="dialog" aria-controls="index-drawer">
+      INDEX · 作品集
+    </button>
+  </div>
+
+  <!-- Right-Edge Fixed Hairline Scroll Timecode (00:00 -> 35:00) -->
+  <aside class="timecode-rail" aria-hidden="true">
+    <span id="rail-time" class="rail-time">00:00</span>
+    <div class="rail-track"><div id="rail-fill" class="rail-fill"></div></div>
+    <span id="rail-alt" class="rail-alt">01 NIGHT · +140M</span>
+  </aside>
+
+  <!-- Full-Viewport Architectural Index & Trilogy Overlay -->
+  <div id="index-drawer" class="index-drawer" role="dialog" aria-modal="true" aria-hidden="true" aria-label="章节索引与三部曲导航">
+    <div class="drawer-head">
+      <span class="drawer-eyebrow">GRAYON × PICO SPACE PROGRAM 2026</span>
+      <button type="button" id="close-drawer-btn" class="chrome-menu-trigger">CLOSE [ESC]</button>
+    </div>
+
+    <div class="drawer-body">
+      <div>
+        <div class="drawer-col-label">01 / AETHERWAKE SEQUENCES</div>
+        <nav class="drawer-nav-list" aria-label="作品章节索引">
+          <a class="drawer-nav-item" href="#opening-track"><strong>蚀日序幕</strong><span>00:00 · ECLIPSE IRIS</span></a>
+          <a class="drawer-nav-item" href="#voyage-track"><strong>两幕十八章航程</strong><span>00:00 — 35:00 · 18 CHAPTERS</span></a>
+          <a class="drawer-nav-item" href="#binaural-stage"><strong>双耳声场实验室</strong><span>MIT KEMAR · 48 KHZ HRTF</span></a>
+          <a class="drawer-nav-item" href="#monograph"><strong>巨物尺度与实机底片</strong><span>504M KUN · 09 PLATES</span></a>
+          <a class="drawer-nav-item" href="#trailer-cinema"><strong>实机预告与 v2.4.0 下载</strong><span>1080P MP4 · 220.5 MB APK</span></a>
+        </nav>
+      </div>
+
+      <div>
+        <div class="drawer-col-label">02 / GRAYON SPATIAL WORKS · 作品集</div>
+        <div class="drawer-trilogy-row">
+          <a class="drawer-trilogy-item" href="https://grayon.github.io/">
+            <span class="dt-num">00</span>
+            <span>
+              <span class="dt-title">Grayon 空间作品集总览</span>
+              <span class="dt-sub">CURATED PORTFOLIO INDEX · GRAYON.GITHUB.IO</span>
+            </span>
+            <span class="dt-arrow">INDEX ↗</span>
+          </a>
+          <a class="drawer-trilogy-item" href="https://grayon.github.io/GenesisLab/">
+            <span class="dt-num">01</span>
+            <span>
+              <span class="dt-title">创世实验台 · Genesis Lab</span>
+              <span class="dt-sub">WARM MUSEUM IVORY · TABLETOP MR ALCHEMY</span>
+            </span>
+            <span class="dt-arrow">ENTER ↗</span>
+          </a>
+          <a class="drawer-trilogy-item" href="https://grayon.github.io/EchoesOfB612/">
+            <span class="dt-num">02</span>
+            <span>
+              <span class="dt-title">B-612 信号 · Echoes of B-612</span>
+              <span class="dt-sub">ARTHOUSE FILM · 6DOF BUBBLE-SHIP POETRY</span>
+            </span>
+            <span class="dt-arrow">ENTER ↗</span>
+          </a>
+          <a class="drawer-trilogy-item is-current" href="https://grayon.github.io/Aetherwake/" aria-current="page">
+            <span class="dt-num">03</span>
+            <span>
+              <span class="dt-title">逐鲸 · Aetherwake</span>
+              <span class="dt-sub">INK-ABYSS CINEMA · FULL-SPACE FLIGHT SHOOTER</span>
+            </span>
+            <span class="dt-arrow">CURRENT</span>
+          </a>
+          <a class="drawer-trilogy-item" href="https://github.com/Grayon/ChristmasWonderland" target="_blank" rel="noopener">
+            <span class="dt-num">04</span>
+            <span>
+              <span class="dt-title">合成圣诞树 · Christmas Wonderland</span>
+              <span class="dt-sub">ROOM-SCALE MR HOLIDAY ALCHEMY · PICO × TRAE</span>
+            </span>
+            <span class="dt-arrow">GITHUB ↗</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-foot">
+      <span>IO.AETHERWAKE.SKY · PICO SPATIAL SDK 6.3.4 · KOTLIN 2.1.20</span>
+      <a href="https://github.com/Grayon/Aetherwake" target="_blank" rel="noopener">GITHUB.COM/GRAYON/AETHERWAKE ↗</a>
+    </div>
+  </div>
+
+  <main>
+    <!-- ====================================================================
+         SEQUENCE I — ECLIPSE IRIS OPENING (215vh Sticky Seamless Portal)
+         ==================================================================== -->
+    <section id="opening-track" class="opening-track" aria-label="逐鲸蚀日序幕">
+      <div class="opening-stage">
+        <canvas id="ink-mist-canvas" aria-hidden="true"></canvas>
+
+        <!-- Seamless Scroll-Expanding Eclipse Iris Portal -->
+        <div id="iris-portal" class="iris-portal">
+          <img id="iris-img" class="iris-img" src="./assets/keyart.jpg" alt="逐鲸 Aetherwake — 夜空云海中的 504 米巨鲲与翼龙少年" />
+          <div class="iris-vignette" aria-hidden="true"></div>
+        </div>
+
+        <div id="eclipse-corona" class="eclipse-corona" aria-hidden="true"></div>
+
+        <div class="opening-overlay">
+          <div class="opening-meta-top">
+            <span>PICO SPACE PROGRAM 2026 · <span class="accent">ACT I — II</span></span>
+            <span>00:00 — 35:00  /  504M KUN</span>
+          </div>
+
+          <div class="opening-center">
+            <h1 class="opening-monument" aria-label="逐鲸 Aetherwake">
+              <span id="monument-char-left" class="monument-char">逐</span>
+              <span id="monument-char-right" class="monument-char">鲸</span>
+            </h1>
+            <div id="opening-sub-group">
+              <div class="opening-en-line">AETHERWAKE · A FLIGHT BEYOND THE CLOUDS</div>
+              <p class="opening-poetic">
+                云海尽头，有一座山在呼吸。<br />
+                骑上翼龙，穿过一整场风暴，去一头鲸的眼里看日出。
+              </p>
+            </div>
+          </div>
+
+          <div class="opening-bottom">
+            <div class="opening-specs-inline">
+              <span><strong>18 CHAPTERS</strong> · 2,100S OFFLINE</span>
+              <span><strong>1:1 SCALE</strong> · 504M SKY-WHALE</span>
+              <span><strong>48 KHZ</strong> · MIT KEMAR HRTF</span>
+            </div>
+            <a class="scroll-cue" href="#voyage-track">
+              <span class="scroll-cue-line" aria-hidden="true"></span>
+              <span>SCROLL TO ENTER THE STORM ↓</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SEQUENCE II — CONTINUOUS 2-ACT / 18-CHAPTER STICKY FILM SEQUENCE
+         ==================================================================== -->
+    <section id="voyage-track" class="voyage-track" aria-label="两幕十八章连续航程电影序列">
+      <div class="voyage-stage">
+        <img id="film-layer-a" class="film-layer" src="./screens/departure.jpg" alt="01 夜航 实机画面" style="opacity:1; z-index:2;" />
+        <img id="film-layer-b" class="film-layer" src="./screens/whale.jpg" alt="06 鲸歌 实机画面" style="opacity:0; z-index:1;" />
+        <div class="film-grade" aria-hidden="true"></div>
+
+        <div class="voyage-ui">
+          <div class="voyage-head-row">
+            <div class="act-indicator">
+              <span id="voyage-act-kicker" class="act-kicker">ACT I · 捕鲸舰队 · DAWN</span>
+              <span id="voyage-act-clock" class="act-clock">00:00 — 00:45  /  ALT +140M</span>
+            </div>
+
+            <div class="act-jump-bar" role="group" aria-label="幕次直达">
+              <button type="button" id="jump-act-1" class="act-jump-btn is-active">ACT I · 捕鲸舰队 (01–08)</button>
+              <button type="button" id="jump-act-2" class="act-jump-btn">ACT II · 蚀日 (09–18)</button>
+            </div>
+          </div>
+
+          <div class="voyage-chapter-copy" aria-live="polite">
+            <div class="chapter-index-row">
+              <span id="voyage-ch-num" class="chapter-giant-num">01</span>
+              <div class="chapter-title-stack">
+                <h2 id="voyage-ch-zh" class="chapter-zh">夜航</h2>
+                <span id="voyage-ch-en" class="chapter-en">NIGHT DEPARTURE</span>
+              </div>
+            </div>
+            <p id="voyage-ch-poetic" class="chapter-poetic">
+              夜港油灯照亮湿漉漉的栈桥。四艘船越过移动的山脊，00:24 翼龙蹬离木板，红巾扬入深蓝云海。
+            </p>
+            <div class="chapter-meta-foot">
+              <span id="voyage-ch-note" class="chapter-note">00:17.5 巨鲲首声换气 · 地平线恒稳启航</span>
+              <button type="button" id="voyage-phrase-btn" class="phrase-play-link">
+                ▶ 试听本章八锁音阶 · HARBOUR
+              </button>
+            </div>
+          </div>
+
+          <!-- Whisper-Thin Altitude Curve & 18 Clickable Chapter Ticks -->
+          <div class="altitude-ribbon">
+            <svg id="altitude-svg" class="altitude-svg" viewBox="0 0 900 54" preserveAspectRatio="none" role="img" aria-label="十八章飞行高度与深渊剖面曲线"></svg>
+            <div id="chapter-ticks" class="chapter-ticks" role="navigation" aria-label="十八章直达刻度"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SEQUENCE III — SCULPTURAL MINIMALIST 360° MIT KEMAR BINAURAL STAGE
+         ==================================================================== -->
+    <section id="binaural-stage" class="binaural-stage" aria-label="360度 MIT KEMAR 双耳空间声场舞台">
+      <div class="binaural-header">
+        <div>
+          <span class="eyebrow-mono">MIT KEMAR · 360° BINAURAL ACOUSTIC STAGE</span>
+          <h2 class="stage-title">听见它把旋律倒过来唱</h2>
+        </div>
+        <p class="stage-lead">
+          日出时，管弦奏出 <strong>A–D–E</strong>；潜至极光冰海，鲸犊把它倒过来唱成 <strong>E–D–A</strong>。基于 <strong>MIT KEMAR (1994)</strong> 37×37 方位耳廓核构建的实时双耳声场（<code>Hrtf.kt</code>）随转头每 5 ms 丝滑淡变。戴上耳机，在暗空间中拖动蚀日金球绕头环行。
+        </p>
+      </div>
+
+      <div class="binaural-sculpture">
+        <div class="tele-column">
+          <div class="tele-metric">
+            <span class="tele-k">AZIMUTH · 方位角</span>
+            <span id="k-az" class="tele-v gold">+50°</span>
+          </div>
+          <div class="tele-metric">
+            <span class="tele-k">DISTANCE · 距离</span>
+            <span id="k-dist" class="tele-v">5.2 M</span>
+          </div>
+        </div>
+
+        <div class="kemar-canvas-wrap">
+          <canvas id="kemar-stage-canvas" aria-label="可拖动 360 度声源金球的双耳空间声场仪"></canvas>
+        </div>
+
+        <div class="tele-column right">
+          <div class="tele-metric">
+            <span class="tele-k">ITD · 双耳时差</span>
+            <span id="k-itd" class="tele-v gold">+521 µS</span>
+          </div>
+          <div class="tele-metric">
+            <span class="tele-k">KEMAR KERNEL</span>
+            <span id="k-bin" class="tele-v">#676</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="binaural-controls">
+        <button type="button" id="kemar-power-btn" class="binaural-power-btn">
+          <span class="power-pulse" aria-hidden="true"></span>
+          <span id="kemar-power-label">戴上耳机 · 启动双耳声场</span>
+        </button>
+
+        <div class="motif-strip" role="group" aria-label="空间声源与环绕控制">
+          <button type="button" class="motif-btn is-active" data-motif="whale">01 · 巨鲲鲸歌 A–D–E</button>
+          <button type="button" class="motif-btn" data-motif="calf">02 · 鲸犊倒影 E–D–A</button>
+          <button type="button" class="motif-btn" data-motif="locks">03 · 八锁清音 LOCKMUSIC</button>
+          <button type="button" class="motif-btn" data-motif="sonar">04 · 48 KHZ 声呐标定</button>
+          <button type="button" id="kemar-orbit-btn" class="motif-btn">↻ 360° 自动环绕</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         SEQUENCE IV — 504M SCALE MONOGRAPH & ASYMMETRIC CONTACT SHEET
+         ==================================================================== -->
+    <section id="monograph" class="monograph-section" aria-label="空间尺度与实机底片画册">
+      <div class="monograph-inner">
+        <div class="scale-monument">
+          <div class="scale-header">
+            <div>
+              <span class="eyebrow-mono">1:1 METRIC SPATIAL SCALE · GAMEKUN.KT &amp; SPECIMEN.KT</span>
+              <h2 class="stage-title">量一量这片海天有多大</h2>
+            </div>
+            <p class="stage-lead">
+              在无界全空间（Unbounded Full Stage）中，一切生灵按 <strong>1m = 1m</strong> 严格标定。飞抵巨鲲眼侧时，翼龙展开双翼亦只占角膜边缘一隅。
+            </p>
+          </div>
+
+          <div class="scale-rows">
+            <div class="scale-row">
+              <div class="scale-name"><strong>骑手与翼龙</strong><span>WYVERN · 29 JOINTS / WING</span></div>
+              <div class="scale-line-track"><div class="scale-line-bar" style="width: 2%;"></div></div>
+              <div class="scale-measure">3.8 M</div>
+            </div>
+            <div class="scale-row">
+              <div class="scale-name"><strong>深海电水母</strong><span>ABYSSAL PHOSPHOR BELL</span></div>
+              <div class="scale-line-track"><div class="scale-line-bar" style="width: 6%;"></div></div>
+              <div class="scale-measure">28 M</div>
+            </div>
+            <div class="scale-row">
+              <div class="scale-name"><strong>机械巨鳐</strong><span>CLOCKWORK MANTA RAY</span></div>
+              <div class="scale-line-track"><div class="scale-line-bar" style="width: 12.5%;"></div></div>
+              <div class="scale-measure">62 M</div>
+            </div>
+            <div class="scale-row">
+              <div class="scale-name"><strong>捕鲸旗舰</strong><span>IRON DREADNOUGHT · 17 GUNS</span></div>
+              <div class="scale-line-track"><div class="scale-line-bar" style="width: 16%;"></div></div>
+              <div class="scale-measure">79 M</div>
+            </div>
+            <div class="scale-row">
+              <div class="scale-name"><strong>蚀日青铜神鸟</strong><span>BRONZE SOLAR ECLIPSE</span></div>
+              <div class="scale-line-track"><div class="scale-line-bar" style="width: 19.5%;"></div></div>
+              <div class="scale-measure">96 M</div>
+            </div>
+            <div class="scale-row">
+              <div class="scale-name"><strong>成年巨鲲</strong><span>SKY-WHALE · KUN</span></div>
+              <div class="scale-line-track"><div class="scale-line-bar is-kun" style="width: 100%;"></div></div>
+              <div class="scale-measure gold">504 M</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Asymmetric Editorial Contact Sheet (8 Real In-Engine Plates) -->
+        <div class="scale-header" style="margin-bottom: 34px;">
+          <div>
+            <span class="eyebrow-mono">IN-ENGINE CONTACT SHEET · 09 SELECTED PLATES</span>
+            <h2 class="stage-title">实机航程底片</h2>
+          </div>
+          <p class="stage-lead">
+            保留原始 HUD 与天光，无任何后期合成排版。点击任意底片进入无界全屏灯箱检视。
+          </p>
+        </div>
+
+        <div id="contact-sheet" class="contact-sheet"></div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         FULL-BLEED TRAILER CINEMA & STARK ARCHITECTURAL APK / SPEC MONOGRAPH
+         ==================================================================== -->
+    <section id="trailer-cinema" class="trailer-section" aria-label="69.5秒官方实机预告与发版规格">
+      <div id="trailer-fullbleed" class="trailer-fullbleed">
+        <img class="trailer-poster" src="./assets/trailer_cover.jpg" alt="逐鲸 · Aetherwake 69.5秒 1080p 官方实机宣传片" />
+        <button type="button" id="trailer-play-btn" class="trailer-play-aperture" aria-label="播放 69.5 秒 1080p 官方实机宣传片">
+          <span class="aperture-circle"><span class="aperture-tri"></span></span>
+          <span class="aperture-label">PLAY OFFICIAL TRAILER · 01:09 · 1080P / 48 KHZ</span>
+        </button>
+      </div>
+
+      <div class="release-architectural">
+        <div>
+          <span class="eyebrow-mono">RELEASE v2.4.0 · SIGNED SIDELOAD APK</span>
+          <h2 class="release-title">安装后 100% 离线起飞</h2>
+          <p class="release-sub">
+            全套 35 分钟两幕十八章、物理铁索解救演出、眼追默认自动齐射、20 首原创管弦与 50 条 Sound R2 空间音效、MIT KEMAR 双耳滤波表均随单包交付。无需账号、无需联网，戴上 PICO 即刻出发。
+          </p>
+          <div class="arch-cta-row">
+            <a class="btn-brutal-gold" href="https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-v2.4.0.apk">
+              下载 v2.4.0 APK · 220.5 MB ↘
+            </a>
+            <a class="btn-brutal-line" href="https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-Trailer.mp4" target="_blank" rel="noopener">
+              下载 1080p 原版 MP4 ↗
+            </a>
+            <a class="btn-brutal-line" href="https://github.com/Grayon/Aetherwake" target="_blank" rel="noopener">
+              GITHUB 源码 ↗
+            </a>
+          </div>
+          <div class="sha-line">
+            SHA-256 · b418fc1ea252b2f5eed7a3a890150c5013268e9a993e95f4abac0b498f7f21c3
+            <button type="button" id="copy-sha-btn">复制 SHA-256</button>
+          </div>
+        </div>
+
+        <div class="spec-table" aria-label="PICO Spatial SDK 6.3.4 实测工程指标">
+          <div class="spec-row">
+            <span class="spec-k">PLATFORM</span>
+            <div class="spec-v">
+              PICO OS 6 · Spatial SDK 6.3.4 · Kotlin 2.1.20 · API 35 (arm64-v8a)
+              <span class="dim">DefaultStage 无界全空间 · 纯 SpatialUI（零 Material / 零 Material3）</span>
+            </div>
+          </div>
+          <div class="spec-row">
+            <span class="spec-k">AUDIO BENCH</span>
+            <div class="spec-v">
+              48 kHz · Sound R2 50 条音效 · 24 路移动 HRTF + 2 路变速管弦
+              <span class="dim">p99 1.989 ms（10.0 ms 块预算 0 超时）· MIT KEMAR 32-tap FIR</span>
+            </div>
+          </div>
+          <div class="spec-row">
+            <span class="spec-k">SIMULATION</span>
+            <div class="spec-v">
+              90 Hz · 189,000 步全航程 · 均步 3.999 µs
+              <span class="dim">49 组 JUnit 测试套件 244 / 244 通过 · 88 项 C++ 三维网格碰撞与巨物速度校验全绿</span>
+            </div>
+          </div>
+          <div class="spec-row">
+            <span class="spec-k">CONTROLS</span>
+            <div class="spec-v">
+              眼动追踪默认自动齐射 · 裸手 / 扳机八锁 · 三轴预判飞龙姿态
+              <span class="dim">贴合深度立体锁定框与防误触低头栏；选「观看」随队巡航，按左手柄 X 随时接管</span>
+            </div>
+          </div>
+          <div class="spec-row">
+            <span class="spec-k">SOURCE</span>
+            <div class="spec-v">
+              MIT License 开源 · 确定性核心可独立于头显重演
+              <div class="source-links-inline">
+                <a href="https://github.com/Grayon/Aetherwake/blob/main/app/src/main/java/io/aetherwake/sky/Game.kt" target="_blank" rel="noopener">Game.kt</a>
+                <a href="https://github.com/Grayon/Aetherwake/blob/main/app/src/main/java/io/aetherwake/sky/GameKun.kt" target="_blank" rel="noopener">GameKun.kt</a>
+                <a href="https://github.com/Grayon/Aetherwake/blob/main/app/src/main/java/io/aetherwake/sky/content/Hrtf.kt" target="_blank" rel="noopener">Hrtf.kt</a>
+                <a href="https://github.com/Grayon/Aetherwake/blob/main/app/src/main/java/io/aetherwake/sky/content/LockMusic.kt" target="_blank" rel="noopener">LockMusic.kt</a>
+                <a href="https://github.com/Grayon/Aetherwake/blob/main/app/src/main/java/io/aetherwake/sky/content/FlightWorld.kt" target="_blank" rel="noopener">FlightWorld.kt</a>
+                <a href="https://github.com/Grayon/Aetherwake/blob/main/docs/SHOWCASE.md" target="_blank" rel="noopener">SHOWCASE.md</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================================================================
+       SEQUENCE V — SEAMLESS NEXT-CHAPTER CURTAIN (Trilogy Continuum)
+       ====================================================================== -->
+  <footer class="curtain-footer">
+    <div class="curtain-main">
+      <a class="curtain-cta" href="https://grayon.github.io/GenesisLab/">
+        <span class="curtain-next-label">RETURN TO CHAPTER 01 · NEXT EXPERIENCE</span>
+        <div class="curtain-headline">
+          <span>01 · 创世实验台 Genesis Lab</span>
+          <span class="curtain-arrow" aria-hidden="true">→</span>
+        </div>
+      </a>
+
+      <nav class="trilogy-index-strip" aria-label="Grayon PICO Space Program 2026 三部曲">
+        <a class="tri-col" href="https://grayon.github.io/GenesisLab/">
+          <span class="tri-col-num">01 / TABLETOP MR ALCHEMY</span>
+          <strong>创世实验台 · Genesis Lab</strong>
+          <span>桌面 MR 炼金沙盘与八阶段微缩演化</span>
+        </a>
+        <a class="tri-col" href="https://grayon.github.io/EchoesOfB612/">
+          <span class="tri-col-num">02 / 6DOF SPACE POETRY</span>
+          <strong>B-612 信号 · Echoes of B-612</strong>
+          <span>360° 气泡飞船与六颗星球的深空回声</span>
+        </a>
+        <a class="tri-col is-current" href="https://grayon.github.io/Aetherwake/" aria-current="page">
+          <span class="tri-col-num">03 / FULL-SPACE FLIGHT SHOOTER · CURRENT</span>
+          <strong>逐鲸 · Aetherwake</strong>
+          <span>两幕十八章全空间翼龙逐鲲空战</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="colophon">
+      <span>COPYRIGHT © 2026 GRAYON · MIT LICENSE · PICO SPACE PROGRAM 2026</span>
+      <div class="colophon-links">
+        <a href="https://grayon.github.io/">PORTFOLIO INDEX</a>
+        <a href="https://github.com/Grayon/Aetherwake" target="_blank" rel="noopener">GITHUB</a>
+        <a href="https://github.com/Grayon/Aetherwake/releases/tag/v2.4.0" target="_blank" rel="noopener">RELEASE v2.4.0</a>
+        <a href="https://github.com/Grayon/Aetherwake/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">CONTRIBUTING</a>
+        <a href="https://github.com/Grayon/Aetherwake/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">NOTICES</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Minimal Fullscreen Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-label="实机底片全屏查看">
+    <div class="lb-top">
+      <span id="lb-fig">FIG. 01</span>
+      <button type="button" id="lb-close">CLOSE [ESC]</button>
+    </div>
+    <div class="lb-stage">
+      <img id="lb-img" src="./screens/title.jpg" alt="" />
+    </div>
+    <div class="lb-bottom">
+      <span id="lb-caption" class="lb-caption-text"></span>
+      <div class="lb-controls">
+        <button type="button" id="lb-prev">← PREV</button>
+        <button type="button" id="lb-next">NEXT →</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./pages/data.js"></script>
+  <script src="./pages/app.js"></script>
+</body>
+</html>
