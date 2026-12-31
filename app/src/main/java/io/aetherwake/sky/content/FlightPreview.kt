@@ -1,17 +1,21 @@
 package io.aetherwake.sky.content
 
+import io.aetherwake.sky.AppLanguage
 import io.aetherwake.sky.Game
 import io.aetherwake.sky.GameChapter
+import io.aetherwake.sky.pick
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Display and command line share the same rehearsal points. */
-internal enum class FlightClip(val key:String,val label:String,val start:Int,val end:Int) {
-    DOCK("dock","栈桥",0,18), LOCK("lock","锁定",47,67),
-    IMPACT("impact","近爆",323,343), SHIP("ship","断舰",480,498),
-    KUN("kun","鲸眼",590,610), ICE("ice","冰庭",1174,1194),
-    LAVA("lava","熔岩",1590,1610), ECLIPSE("eclipse","日轮",2005,2024)
+internal enum class FlightClip(val key:String,val label:String,val start:Int,val end:Int,val labelEn:String) {
+    DOCK("dock","栈桥",0,18,"Pier"), LOCK("lock","锁定",47,67,"Lock-On"),
+    IMPACT("impact","近爆",323,343,"Blast"), SHIP("ship","断舰",480,498,"Breach"),
+    KUN("kun","鲸眼",590,610,"Whale Eye"), ICE("ice","冰庭",1174,1194,"Frost"),
+    LAVA("lava","熔岩",1590,1610,"Magma"), ECLIPSE("eclipse","日轮",2005,2024,"Sun Wheel");
+
+    fun label(language:AppLanguage=AppLanguage.ZH):String=language.pick(label,labelEn)
 }
 
 /** One debug take, timed by the same clock as the encounter. */

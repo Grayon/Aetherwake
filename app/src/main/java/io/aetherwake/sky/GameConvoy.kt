@@ -30,6 +30,12 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
         private val tugY = floatArrayOf(34f, 38f, 42f)
         private val tugZ = floatArrayOf(48f, -52f, -148f)
         private val tugSide = floatArrayOf(1f, -1f, 1f) // +1 starboard, -1 port
+        private val tugGunZh = arrayOf("摧毁第 1 艘飞艇舰炮", "摧毁第 2 艘飞艇舰炮", "摧毁第 3 艘飞艇舰炮")
+        private val tugGunEn = arrayOf("Destroy Airship 1 Guns", "Destroy Airship 2 Guns", "Destroy Airship 3 Guns")
+        private val tugWinchZh = arrayOf("摧毁绞盘 · 切断第 1 条锁链", "摧毁绞盘 · 切断第 2 条锁链", "摧毁绞盘 · 切断第 3 条锁链")
+        private val tugWinchEn = arrayOf("Destroy Winch · Sever Chain 1", "Destroy Winch · Sever Chain 2", "Destroy Winch · Sever Chain 3")
+        private val chainSeveredZh = Array(4) { "锁链已断 ($it/3) · 转向下一艘飞艇" }
+        private val chainSeveredEn = Array(4) { "Chain Severed ($it/3) · Next Airship" }
         private val tugStart = floatArrayOf(222f, 279f, 326f)
         private val tugEnd = floatArrayOf(257f, 311f, 353f)
         private val tugGuns = intArrayOf(5, 5, 7)
@@ -362,7 +368,7 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
             glint.y2 = glint.y + glint.size * .5f
             glint.z2 = glint.z + glint.size * 3f
             glint.trail = 1f
-            g.listen(glint, 30, dt, "跟随蓝光 · 回应鲸歌")
+            g.listen(glint, 30, dt, g.tr("跟随蓝光 · 回应鲸歌", "Follow the Blue Glint · Answer Song"))
         }
 
         return failed
@@ -536,9 +542,9 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
                 val active = p > .16f && (destroyed == count || p > openAt)
                 winchAssembly(k, tug, winch, active, dt)
                 if (!active && destroyed == count) {
-                    g.instruction = "舰炮全毁 · 转向船尾绞盘"
+                    g.instruction = g.tr("舰炮全毁 · 转向船尾绞盘", "Guns Silenced · Turn to Stern Winch")
                 } else if (!active && g.instruction.isEmpty()) {
-                    g.instruction = text.progress("摧毁第 ${k + 1} 艘飞艇舰炮", destroyed, count)
+                    g.instruction = text.progress(g.tr(tugGunZh[k], tugGunEn[k]), destroyed, count)
                 }
             }
 
@@ -585,14 +591,15 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
         }
         if (!active) return
         when {
-            livePins > 0 -> g.instruction = text.progress("击碎绞盘两侧锁销", 2 - livePins, 2)
+            livePins > 0 -> g.instruction = text.progress(g.tr("击碎绞盘两侧锁销", "Shatter Winch Lock-Pins"), 2 - livePins, 2)
             shroud != null && !shroud.expired -> {
                 g.target(shroud)
-                g.instruction = if (k == 1) "击破绞盘护甲 · 露出绞盘" else "摧毁重型护罩 · 露出绞盘"
+                g.instruction = if (k == 1) g.tr("击破绞盘护甲 · 露出绞盘", "Break Winch Armor · Expose Winch")
+                else g.tr("摧毁重型护罩 · 露出绞盘", "Shatter Heavy Shield · Expose Winch")
             }
             else -> {
                 g.target(winch)
-                g.instruction = "摧毁绞盘 · 切断第 ${k + 1} 条锁链"
+                g.instruction = g.tr(tugWinchZh[k], tugWinchEn[k])
             }
         }
     }
@@ -602,7 +609,8 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
         broken[k] = true
         brokenAt[k] = t
         g.blast(tug, 13f)
-        g.instruction = "锁链已断 (${releasedTugs}/3) · 转向下一艘飞艇"
+        val idx = releasedTugs.coerceIn(0, 3)
+        g.instruction = g.tr(chainSeveredZh[idx], chainSeveredEn[idx])
     }
 
     /** Keep the live cable's endpoint order. Both offsets are exactly zero at release. */
@@ -681,7 +689,7 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
         if (t < 358f) return false
         activeShip = ship
         if (t < 362f) {
-            g.instruction = "沿主锁链逼近捕鲸旗舰"
+            g.instruction = g.tr("沿主锁链逼近捕鲸旗舰", "Follow Main Chains to the Flagship")
             return false
         }
 
@@ -697,7 +705,7 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
                 false
             }
             t < 417f -> {
-                g.instruction = "俯冲穿过舰腹 · 绕至左舷"
+                g.instruction = g.tr("俯冲穿过舰腹 · 绕至左舷", "Dive Under Hull · Come Around Port")
                 false
             }
             t < 437f -> {
@@ -727,10 +735,13 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
             if (!gun.expired && abs(sin(hull.yaw)) > .45f) g.target(gun)
         }
         if (destroyed == count) {
-            g.instruction = "火力压制完成"
+            g.instruction = g.tr("火力压制完成", "Batteries Silenced")
             if (p < .76f) scrambleWing()
         } else {
-            g.instruction = text.progress(if (side > 0f) "右舷炮台" else "左舷炮台", destroyed, count)
+            g.instruction = text.progress(
+                if (side > 0f) g.tr("右舷炮台", "Starboard Guns") else g.tr("左舷炮台", "Port Guns"),
+                destroyed, count
+            )
         }
     }
 
@@ -809,18 +820,18 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
             when {
                 !outer.expired -> {
                     g.target(outer)
-                    g.instruction = text.countdown("一层 · 击破外层炉盖", left)
+                    g.instruction = text.countdown(g.tr("一层 · 击破外层炉盖", "Layer 1 · Breach Outer Lid"), left)
                 }
                 liveClamps > 0 -> {
-                    g.instruction = text.progress("二层 · 击碎内环四枚压锁", 4 - liveClamps, 4)
+                    g.instruction = text.progress(g.tr("二层 · 击碎内环四枚压锁", "Layer 2 · Break Four Inner Clamps"), 4 - liveClamps, 4)
                 }
                 inner != null && !inner.expired -> {
                     g.target(inner)
-                    g.instruction = text.countdown("三层 · 击碎内压护壳", left)
+                    g.instruction = text.countdown(g.tr("三层 · 击碎内压护壳", "Layer 3 · Shatter Pressure Shell"), left)
                 }
                 core != null -> {
                     g.target(core)
-                    g.instruction = text.countdown("核心 · 摧毁熔炉心核", left)
+                    g.instruction = text.countdown(g.tr("核心 · 摧毁熔炉心核", "Core · Destroy Furnace Heart"), left)
                 }
             }
             if (t >= deadline) return true
@@ -846,8 +857,11 @@ internal class GameConvoy(private val g: Game, private val text: ObjectiveText) 
             }
         }
         if (finished) {
-            g.instruction = if (liveVents == 0 || g.cinematic) "熔炉失压崩解 · 巨鲸正从深渊蓄力冲顶"
-                else text.progress("主锁链尽断 · 击毁排气炮", 4 - liveVents, 4)
+            g.instruction = if (liveVents == 0 || g.cinematic) {
+                g.tr("熔炉失压崩解 · 巨鲸正从深渊蓄力冲顶", "Furnace Failing · Whale Rising Below")
+            } else {
+                text.progress(g.tr("主锁链尽断 · 击毁排气炮", "Main Chains Severed · Clear Vents"), 4 - liveVents, 4)
+            }
             // Fit whole beats to the time earned by an early kill. The final short
             // flash clears before the terns, then the whale's launch cracks the hull.
             val span = LAST_VENT - brokenAt[3]

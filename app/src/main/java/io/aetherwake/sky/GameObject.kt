@@ -7,25 +7,27 @@ enum class GamePhase {
 }
 
 /** Narrative chapters and restart points measured from take-off, in seconds. */
-enum class GameChapter(val start: Float, val title: String, val phase: GamePhase) {
-    NIGHT(0f, "夜航", GamePhase.DAWN),
-    PASS(45f, "云隘", GamePhase.DAWN),
-    ABYSS(162f, "深渊", GamePhase.RESCUE),
-    ARMADA(295f, "铁幕", GamePhase.BOSS),
-    FURNACE(400f, "熔心", GamePhase.BOSS),
-    SONG(530f, "鲸歌", GamePhase.ESCORT),
-    MIGRATION(620f, "归墟", GamePhase.ESCORT),
-    MEMORY(780f, "北溟", GamePhase.MEMORY),
-    MIRROR(997f, "镜海", GamePhase.ICEBOUND),
-    FROST(1095f, "冰庭", GamePhase.ICEBOUND),
-    TIDE(1200f, "潮门", GamePhase.ABYSSAL),
-    CITY(1310f, "沉城", GamePhase.ABYSSAL),
-    CURRENT(1420f, "逆流", GamePhase.ABYSSAL),
-    CALDERA(1550f, "赤渊", GamePhase.VOLCANIC),
-    ASH(1660f, "烬雨", GamePhase.VOLCANIC),
-    ZENITH(1770f, "天枢", GamePhase.CELESTIAL),
-    ECLIPSE(1880f, "蚀日", GamePhase.CELESTIAL),
-    HOME(2030f, "星归", GamePhase.CELESTIAL)
+enum class GameChapter(val start: Float, val title: String, val phase: GamePhase, val titleEn: String) {
+    NIGHT(0f, "夜航", GamePhase.DAWN, "Nightfall"),
+    PASS(45f, "云隘", GamePhase.DAWN, "Cloud Pass"),
+    ABYSS(162f, "深渊", GamePhase.RESCUE, "The Abyss"),
+    ARMADA(295f, "铁幕", GamePhase.BOSS, "Iron Veil"),
+    FURNACE(400f, "熔心", GamePhase.BOSS, "Molten Core"),
+    SONG(530f, "鲸歌", GamePhase.ESCORT, "Whale Song"),
+    MIGRATION(620f, "归墟", GamePhase.ESCORT, "Haven"),
+    MEMORY(780f, "北溟", GamePhase.MEMORY, "North Sea"),
+    MIRROR(997f, "镜海", GamePhase.ICEBOUND, "Mirror Sea"),
+    FROST(1095f, "冰庭", GamePhase.ICEBOUND, "Frost Court"),
+    TIDE(1200f, "潮门", GamePhase.ABYSSAL, "Tide Gate"),
+    CITY(1310f, "沉城", GamePhase.ABYSSAL, "Sunken City"),
+    CURRENT(1420f, "逆流", GamePhase.ABYSSAL, "Riptide"),
+    CALDERA(1550f, "赤渊", GamePhase.VOLCANIC, "Caldera"),
+    ASH(1660f, "烬雨", GamePhase.VOLCANIC, "Ashfall"),
+    ZENITH(1770f, "天枢", GamePhase.CELESTIAL, "Sky Pivot"),
+    ECLIPSE(1880f, "蚀日", GamePhase.CELESTIAL, "Eclipse"),
+    HOME(2030f, "星归", GamePhase.CELESTIAL, "Starhome");
+
+    fun title(language: AppLanguage = AppLanguage.ZH): String = language.pick(title, titleEn)
 }
 
 enum class GameKind {

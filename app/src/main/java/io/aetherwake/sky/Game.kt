@@ -5,7 +5,7 @@ import io.aetherwake.sky.GamePhase.*
 import kotlin.math.*
 
 /** A 16:37 reference flight followed by an 18:23 second act. The viewer stays inertial. */
-class Game {
+class Game(var language: AppLanguage = AppLanguage.ZH) {
     companion object {
         const val DURATION = 2100f
         const val SLOPE_X = .4452287f
@@ -125,27 +125,29 @@ class Game {
         val d = depth.coerceIn(0f, 100f)
         return courseTurn * .0030f * d * d
     }
+    internal fun tr(zh: String, en: String): String = language.pick(zh, en)
     internal var instruction = ""
     internal var assisted = false
         private set
     val objective: String get() = when {
-        phase == LOST && escortHp == 0 -> "鲸犊失散"
-        phase == LOST && hp == 0 -> "航程中断"
+        phase == LOST && escortHp == 0 -> tr("鲸犊失散", "Calf Lost in the Storm")
+        phase == LOST && hp == 0 -> tr("航程中断", "Flight Interrupted")
         phase == LOST -> when (chapter) {
-            GameChapter.MEMORY -> "北溟天闸封住了航道"
-            GameChapter.CURRENT -> "巨鳐封住了洋流"
-            GameChapter.ZENITH -> "天锁仍未解开"
-            GameChapter.ECLIPSE -> "日轮仍在燃烧"
-            else -> "熔炉仍在运转"
+            GameChapter.MEMORY -> tr("北溟天闸封住了航道", "The Sky-Gate Sealed the Passage")
+            GameChapter.CURRENT -> tr("巨鳐封住了洋流", "The Giant Ray Held the Current")
+            GameChapter.ZENITH -> tr("天锁仍未解开", "The Sky-Locks Remain Sealed")
+            GameChapter.ECLIPSE -> tr("日轮仍在燃烧", "The Solar Wheel Still Burns")
+            else -> tr("熔炉仍在运转", "The Furnace Core Still Burns")
         }
-        phase == WON -> "鲸群抵达星海"
-        evadeSide != 0f -> "闪避光束 · 瞄准蓄能体"
-        escorting && firstObject { it.escortThreat } != null -> "优先拦截鱼雷"
+        phase == WON -> tr("鲸群抵达星海", "The Pod Reached the Stars")
+        evadeSide != 0f -> tr("闪避光束 · 瞄准蓄能体", "Evade Beam · Aim for the Emitter")
+        escorting && firstObject { it.escortThreat } != null -> tr("优先拦截鱼雷", "Intercept Torpedoes First")
         // The first two incoming shots arrive before the wing has passed.
         // Keep the release instruction visible through that warning.
         danger > .48f && time in 51.5f..66f && !assisted && bestChain == 0 ->
-            if (locked) "松开发射导弹 · 拦截来弹" else "眼追轻捏 · 按住扳机或拖动拦截"
-        danger > .48f -> "扫过标记 · 拦截来弹"
+            if (locked) tr("松开发射导弹 · 拦截来弹", "Release to Fire · Intercept Shots")
+            else tr("眼追轻捏 · 按住扳机或拖动拦截", "Pinch, Hold Trigger or Drag to Lock")
+        danger > .48f -> tr("扫过标记 · 拦截来弹", "Sweep Markers · Intercept Shots")
         else -> instruction
     }
 
@@ -407,7 +409,7 @@ class Game {
             // Mark the successful answer only once, then leave the sky clear
             // for the rest of the phrase while the sound decays.
             val since = time - answeredAt
-            instruction = if (since <= 1.49f) "鲸歌共鸣" else ""
+            instruction = if (since <= 1.49f) tr("鲸歌共鸣", "Song Answered") else ""
             signal.trail *= 1f - ramp(since, .35f, 1.85f)
         }
     }

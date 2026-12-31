@@ -78,6 +78,8 @@ internal class FlightSession private constructor(context:Context, private val re
     var chosen by mutableStateOf(GameChapter.NIGHT)
     var resumeAt by mutableStateOf(saved.savedChapter)
         private set
+    var language by mutableStateOf(appContext.systemLanguage())
+        private set
     private var hudTime=0f
     private var permPollTime=0f
     private var game=liveGame()
@@ -89,7 +91,16 @@ internal class FlightSession private constructor(context:Context, private val re
     private var preview by mutableStateOf<FlightPreview?>(null)
     val currentClip get()=preview?.clip
     val flying get()=phase!=GamePhase.TITLE && phase!=GamePhase.WON && phase!=GamePhase.LOST
-    private fun liveGame(g:Game=Game())=g.apply { onCue={ audio.cue(it,g) } }
+    private fun liveGame(g:Game=Game(language))=g.apply {
+        language=this@FlightSession.language
+        onCue={ audio.cue(it,g) }
+    }
+    fun updateLanguage(next:AppLanguage) {
+        if(language==next)return
+        language=next
+        game.language=next
+        sync()
+    }
     private var center=true
     var controlsOpen by mutableStateOf(false)
         private set
@@ -502,7 +513,9 @@ internal class FlightSession private constructor(context:Context, private val re
             progress.record(game.chapter,phase,watching,preview!=null)
         }
         hudTime=0f
-        val objective=if(watching && game.time>=45f && game.time<51.5f) "观赏航程 · 按 X 或暂停后接管飞龙" else game.objective
+        val objective=if(watching && game.time>=45f && game.time<51.5f) {
+            language.pick("观赏航程 · 按 X 或暂停后接管飞龙","Watch Mode · Press X or pause to take the reins")
+        } else game.objective
         status=Status(objective,game.hp,game.score,game.combo,
             if(game.bossActive)game.bossHp else -1f,game.danger>.36f || game.beamWarning,game.lastHurt>.18f,
             game.time,game.chapter,game.lockCount,game.bestChain,game.killRate,game.hits,game.grade,

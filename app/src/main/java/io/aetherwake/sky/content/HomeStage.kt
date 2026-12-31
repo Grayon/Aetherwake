@@ -26,13 +26,14 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun HomeStage(galleryVisible:Boolean=false) {
+    val lang=rememberAppLanguage()
     val localContext=LocalContext.current
     val context=localContext.applicationContext
     val activity=remember(localContext) { localContext.findActivity() }
     var recovery by remember(context) { mutableStateOf<RecoveryPose?>(null) }
     val failure=recovery
     if(failure!=null) {
-        RecoveryStage(failure)
+        RecoveryStage(failure,lang)
         return
     }
 
@@ -71,7 +72,10 @@ fun HomeStage(galleryVisible:Boolean=false) {
         requestTrackingPermissions()
     }
     val openSpecimen=rememberSpecimenLauncher(flight.paused)
-    SideEffect { flight.world.browsing=galleryVisible }
+    SideEffect {
+        flight.updateLanguage(lang)
+        flight.world.browsing=galleryVisible
+    }
     val owner=LocalLifecycleOwner.current
     val metre=LocalPhysicalLengthConverter.current.dpToLength(1.dp,LengthUnit.Meters)
     val menuSize=panelSize(640.dp,706.dp)
@@ -140,12 +144,12 @@ internal class RecoveryPose(
 // A broken or hidden hangar cannot be the only way out. This panel has
 // no dependency on the flight root, model templates or a running draw loop.
 @Composable
-private fun RecoveryStage(pose:RecoveryPose) {
+private fun RecoveryStage(pose:RecoveryPose,lang:io.aetherwake.sky.AppLanguage) {
     val scope=rememberCoroutineScope()
     val size=panelSize(640.dp,406.dp)
     val metre=LocalPhysicalLengthConverter.current.dpToLength(1.dp,LengthUnit.Meters)
     SpatialView(attachments={
-        AttachmentPanel("recovery",size=size) { FlightError { scope.launch { closeStage() } } }
+        AttachmentPanel("recovery",size=size) { FlightError(lang) { scope.launch { closeStage() } } }
     },initial={ content,panels ->
         try {
             val panel=checkNotNull(panels.entity("recovery"))

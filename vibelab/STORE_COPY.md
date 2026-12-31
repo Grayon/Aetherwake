@@ -1,6 +1,6 @@
 # 逐鲸 · Aetherwake　｜　Vibe Lab 商店文案
 
-**Grayon**　·　中国区　·　2.4.0　·　单人飞行射击
+**Grayon**　·　中国区　·　2.5.0　·　单人飞行射击
 
 复制各 `text` 块内的正文，保留段落及空行。标语只提交一条，默认选主推。两条备选的编号仅用于校对。包名与作者供核对身份，英文版供国际评委阅读。
 
@@ -73,25 +73,24 @@
 
 <!-- FIELD: version.name -->
 ```text
-2.4.0
+2.5.0
 ```
 
 ### 玩家更新说明　·　`version.notes`
 
 <!-- FIELD: version.notes -->
 ```text
-《逐鲸》2.4.0 · 物理铁索断落解救演出、飞龙三轴气动姿态与眼追操控打磨
+《逐鲸》2.5.0 · 中英双语自动切换与全界面字体排印升级
 
-• 解救巨鲲护航与物理铁索断落演出：重构连续飞行运镜与捕鲸牵引编队，四段式锻造悬链铁索紧扣鲲背；逐个击破绞盘与多层护甲核心时铁索实时崩断坠落，熔心终幕重现巨鲲自下方近距破云撞断旗舰的震撼视听演出。
-• 飞龙三轴预判姿态与巨物真实尺度速度：新增航线前瞻滚转、俯仰爬升与颈脊翼尾联动气动姿态；全面校准全 18 章 504 米巨鲲、极地舰队与深海巨兽的巡航速度，呈现沉稳自然的巨物量感。
-• 眼追默认自动齐射、贴合深度锁定框与防误触操控：开启眼动追踪默认启用「自动齐射」并精调锁定范围；恢复原版紧贴目标表面的立体锁定框与日出 HDR 辉光；优化低头控制栏俯角阈值与双手独立静置防误触。
+• 中英双语无缝切换：新增完整简体中文与英文（English）双语支持，桌面应用名称（逐鲸 / Aetherwake）、主画面标题、两幕 18 章章名、全流程空战与鲸歌提示及三维生灵图鉴均随系统语言自动切换，飞行途中切换语言亦无需重开航程。
+• 书卷字体与空间排版打磨：补齐毛笔章节题字「北溟」字形，针对英文衬线字体逐屏精调空间胶囊按钮、章节卡片、低头控制栏与 HUD 提示的字距与单行防折行排版，中英双语均清晰舒展。
 ```
 
 ### 审核备注　·　`version.review_notes`
 
 <!-- FIELD: version.review_notes -->
 ```text
-单人离线游戏。安装后可断网首次启动，无需账号、登录或额外下载。支持坐姿或站姿游玩，切换姿态时参考眼高会自动平滑对齐。首次启动会非阻塞申请眼动追踪与手势追踪权限；授权眼动后默认启用「自动齐射」（亦可随时切为手动轻捏扫锁），拒绝权限或无眼动设备时自动降级为头显瞄准/画面拖拽，同时完整支持双手柄。
+单人离线游戏。安装后可断网首次启动，无需账号、登录或额外下载。支持中英双语（随系统语言自动切换中文「逐鲸」与英文「Aetherwake」）。支持坐姿或站姿游玩，切换姿态时参考眼高会自动平滑对齐。首次启动会非阻塞申请眼动追踪与手势追踪权限；授权眼动后默认启用「自动齐射」（亦可随时切为手动轻捏扫锁），拒绝权限或无眼动设备时自动降级为头显瞄准/画面拖拽，同时完整支持双手柄。
 
 主菜单选「开始」手动驾驶，「观看」自动巡航，「操作说明」查看操作并开关眼动瞄准/自动齐射。飞行中按右手柄 A 或低头点画面下方的暂停符号，选「章节选择」。点「查看下篇」或「查看上篇」可遍览全部 18 章。点章名即从该章起点重开，保留观看或驾驶方式。以下时间均为游戏时钟。
 
@@ -160,8 +159,8 @@ Grayon
 | `app.slogan.alt2` | 25 | 80 |
 | `app.description` | 752 | 1000 |
 | `version.name` | 5 | 50 |
-| `version.notes` | 329 | 1000 |
-| `version.review_notes` | 689 | 1000 |
+| `version.notes` | 241 | 1000 |
+| `version.review_notes` | 728 | 1000 |
 | `app.category` | 4 | 枚举值 |
 | `app.tags` | 46 | 恰好 1 项 |
 | `build.tech_stack` | 15 | 预设值 |
@@ -189,6 +188,6 @@ Launch from a lantern-lit pier and follow her call. Turn your head to guide your
 
 Then the guns fall quiet. The whale draws alongside you, close enough to see dawn reflected in her eye. Follow the blue glint to answer her song. Beyond the aurora, a calf needs your protection. Fly through submerged bronze ruins and volcanic ash to bring the pod home to the stars.
 
-**Version Highlights · 2.4.0**
+**Version Highlights · 2.5.0**
 
-Two acts, 18 chapters and 35 minutes of uninterrupted offline flight featuring continuous whale-rescue convoy choreography with physical 4-segment forged catenary chains that snap and drop dynamically as each airship winch and multi-layer boss core is destroyed, a restored close-range flagship whale-breach climax with brow-anchored 3D spatial audio, anticipatory 3-axis wyvern flight attitude with neck/spine/wing flexion, full-campaign mega-scale speed calibration for the 504 m sky-whale and fleet, eye-tracking default Auto-Volley with calibrated lock cone, original surface-flush stereo lock brackets, HDR sunrise bloom, and a misfire-proof look-down control deck with independent resting-hand gates. Choose 「观看」 (Watch) and press X whenever you want to take the reins. Press A or glance down to pause.
+Two acts, 18 chapters and 35 minutes of uninterrupted offline flight now fully localized in Simplified Chinese and English (`逐鲸` / `Aetherwake`), switching automatically with the headset system language — including the launcher app name, title logotype, all 18 chapter titles, combat and whale-song prompts, settings, look-down deck, and 3D Bestiary — without interrupting an active flight. Font subsetting adds the missing calligraphy glyphs for Chapter 8 (`北溟`) alongside single-line tuned serif typography for crisp English and Chinese layouts. Choose 「观看」 (Watch) and press X whenever you want to take the reins. Press A or glance down to pause.

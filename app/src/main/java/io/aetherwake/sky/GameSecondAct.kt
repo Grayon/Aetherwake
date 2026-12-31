@@ -20,12 +20,16 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
         const val ARM_RADIUS = .782f
         const val ARM_Z = .117f
         val latches = Array(5) { "天锁 ${it + 1}/5 · 击落外环锁扣" }
+        val latchesEn = Array(5) { "Sky-Lock ${it + 1}/5 · Clear Outer Latches" }
         val cores = Array(5) { "天锁 ${it + 1}/5 · 击碎内层锁芯" }
+        val coresEn = Array(5) { "Sky-Lock ${it + 1}/5 · Shatter Lock Core" }
     }
 
     // Countdown starts at core exposure (76 s for the ray, 101 s for the sun).
     private val rayCountdown = Array(46) { text.countdown("核心 · 击穿巨鳐心核", it) }
+    private val rayCountdownEn = Array(46) { ObjectiveText().countdown("Core · Pierce Giant Ray Heart", it) }
     private val sunCountdown = Array(41) { text.countdown("核心 · 焚尽日心", it) }
+    private val sunCountdownEn = Array(41) { ObjectiveText().countdown("Core · Shatter the Solar Heart", it) }
     private val path = FlightPath()
     private val s get() = g.chapterTime
     private var dt = 0f
@@ -290,11 +294,11 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
             g.wound(w, dt)
         }
         when {
-            s < 10f -> g.instruction = "追随巨鲸 · 潜入镜海"
-            s < 22f -> g.instruction = "自动闪避电弧 · 准备反击"
-            s < 40f -> g.instruction = "扫过发光触须 · 阻断蓄能"
-            s < 65f -> g.instruction = "追击冰隙中的扑翼机"
-            s < 83f -> g.instruction = "拦截来弹 · 追上鲸犊"
+            s < 10f -> g.instruction = g.tr("追随巨鲸 · 潜入镜海", "Follow the Whale · Dive into Mirror Sea")
+            s < 22f -> g.instruction = g.tr("自动闪避电弧 · 准备反击", "Evading Arcs · Prepare to Counter")
+            s < 40f -> g.instruction = g.tr("扫过发光触须 · 阻断蓄能", "Sweep Glowing Tentacles · Stop Charge")
+            s < 65f -> g.instruction = g.tr("追击冰隙中的扑翼机", "Pursue Raiders Through the Ice Rift")
+            s < 83f -> g.instruction = g.tr("拦截来弹 · 追上鲸犊", "Intercept Shots · Catch Up to Calf")
         }
         // Let each bell rise early without moving its target window or sweep.
         for (i in 0..2) {
@@ -379,10 +383,10 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
             w.pitch += .09f + .31f * leave
         }
         g.instruction = when {
-            leave > .01f -> "鲸犊脱险 · 回到鲸群"
-            s < 14f -> "击落追向鲸犊的鱼雷"
-            ash -> "摧毁发射台 · 护住鲸犊"
-            else -> "击落领机 · 阻止鱼雷发射"
+            leave > .01f -> g.tr("鲸犊脱险 · 回到鲸群", "Calf Safe · Rejoin the Pod")
+            s < 14f -> g.tr("击落追向鲸犊的鱼雷", "Shoot Down Torpedoes Chasing Calf")
+            ash -> g.tr("摧毁发射台 · 护住鲸犊", "Destroy Launchers · Protect the Calf")
+            else -> g.tr("击落领机 · 阻止鱼雷发射", "Down Lead Raider · Stop Torpedoes")
         }
         if (leave > .01f && calf != null && calfExit < .25f) listen(calf, if (ash) 22 else 21, 1.3f)
         if (ash) {
@@ -501,10 +505,10 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
 
     private fun tide() {
         g.instruction = when {
-            s < 16f -> "瞄准伞心 · 打断电弧"
-            s < 44f -> "击落带电的水母"
-            s < 72f -> "穿过潮汐 · 避开触须"
-            else -> "驱散水母群 · 下潜"
+            s < 16f -> g.tr("瞄准伞心 · 打断电弧", "Target Bell Core · Interrupt Arcs")
+            s < 44f -> g.tr("击落带电的水母", "Clear Charged Jellyfish")
+            s < 72f -> g.tr("穿过潮汐 · 避开触须", "Thread the Tide · Clear Tentacles")
+            else -> g.tr("驱散水母群 · 下潜", "Clear the Bloom · Dive Deeper")
         }
         // Stagger complete, full-size rises. Every bell starts below the camera and
         // clears the top of the view before the next one takes over that lane.
@@ -606,10 +610,10 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
 
     private fun ruins() {
         g.instruction = when {
-            s < 17f -> "在水雷脱链前将它击碎"
-            s < 53f -> "扫清沉城中的雷阵"
-            s < 84f -> "追踪水母 · 避开电弧"
-            else -> "清出通往深海的航道"
+            s < 17f -> g.tr("在水雷脱链前将它击碎", "Detonate Mines Before Chains Snap")
+            s < 53f -> g.tr("扫清沉城中的雷阵", "Clear Minefields in the Sunken City")
+            s < 84f -> g.tr("追踪水母 · 避开电弧", "Track Jellyfish · Evade Arcs")
+            else -> g.tr("清出通往深海的航道", "Clear the Passage into the Deep")
         }
         mines(4f, 4, 0)
         mines(12f, 5, 1)
@@ -648,7 +652,7 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
         val after = t - fallenAt
         val dive = if (dead) ramp(after, 0f, min(11f, 129.8f - fallenAt)) else 0f
         if (dive >= 1f) {
-            g.instruction = "摆脱追兵 · 冲出深海"
+            g.instruction = g.tr("摆脱追兵 · 冲出深海", "Shake Pursuers · Ascend from the Deep")
             kites(103f, 6, 1f, near = true)
             kites(112f, 6, -1f, near = true)
             return false
@@ -680,7 +684,8 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
             }
         }
         if (dead) {
-            g.instruction = if (after < 5f) "双翼熄灭 · 追上暗流" else "摆脱追兵 · 冲出深海"
+            g.instruction = if (after < 5f) g.tr("双翼熄灭 · 追上暗流", "Turbines Out · Ride the Deep Current")
+            else g.tr("摆脱追兵 · 冲出深海", "Shake Pursuers · Ascend from the Deep")
             if (crossed(fallenAt + 1.4f) || crossed(fallenAt + 3.2f)) g.blast(ray, 22f)
             kites(103f, 6, 1f, near = true)
             kites(112f, 6, -1f, near = true)
@@ -708,13 +713,13 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
             if (t >= 5f && crossed(6.4f + i * 10.2f)) g.fire(engine, true)
         }
         if (t < 0f) {
-            if (t >= -11f) g.instruction = "右侧巨鳐正在蓄能"
+            if (t >= -11f) g.instruction = g.tr("右侧巨鳐正在蓄能", "Giant Ray Charging to Starboard")
             sweep(outer, 8, t + 6f, -1f, .51f)
             return false
         }
         val armed = wings == 0 && s >= 38f
         if (s < 5f) {
-            g.instruction = "巨鳐逼近 · 追上它的双翼"
+            g.instruction = g.tr("巨鳐逼近 · 追上它的双翼", "Giant Ray Closing · Match Its Wings")
             return false
         }
         if (armed && rush < .14f && !outer.expired) g.target(outer)
@@ -747,13 +752,16 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
         }
         if (wings == 0) rayBraces(ray, heart)
         g.instruction = when {
-            rush > .14f -> "巨鳐翻滚 · 迎击护卫"
-            wings > 0 -> "一层 · 击断巨鳐两翼涡轮"
-            !armed -> "追上巨鳐 · 扫清护卫"
-            !outer.expired -> "二层 · 击碎巨鳐外骨背甲"
-            inner != null && !inner.expired -> "三层 · 击穿深海压舱内壳"
-            s < 76f -> "追踪流光 · 躲避尾刺"
-            else -> rayCountdown[ceil(121f - s).toInt().coerceIn(0, rayCountdown.lastIndex)]
+            rush > .14f -> g.tr("巨鳐翻滚 · 迎击护卫", "Giant Ray Rolling · Intercept Escorts")
+            wings > 0 -> g.tr("一层 · 击断巨鳐两翼涡轮", "Layer 1 · Disable Both Wing Turbines")
+            !armed -> g.tr("追上巨鳐 · 扫清护卫", "Close on Giant Ray · Clear Escorts")
+            !outer.expired -> g.tr("二层 · 击碎巨鳐外骨背甲", "Layer 2 · Break Dorsal Carapace")
+            inner != null && !inner.expired -> g.tr("三层 · 击穿深海压舱内壳", "Layer 3 · Breach Ballast Shell")
+            s < 76f -> g.tr("追踪流光 · 躲避尾刺", "Track Glints · Evade Tail Barbs")
+            else -> {
+                val idx = ceil(121f - s).toInt().coerceIn(0, rayCountdown.lastIndex)
+                g.tr(rayCountdown[idx], rayCountdownEn[idx])
+            }
         }
         for (i in 0..7) {
             val at = when (i) {
@@ -801,11 +809,11 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
 
     private fun caldera() {
         g.instruction = when {
-            s < 11f -> "沿地火上升 · 远离裂隙"
-            s < 35f -> "拦截熔岩弹"
-            s < 66f -> "扫过喷口 · 关闭火幕"
-            s < 85f -> "急降 · 追上鲸犊"
-            else -> "击穿封锁线"
+            s < 11f -> g.tr("沿地火上升 · 远离裂隙", "Ride the Updraft · Clear Lava Rifts")
+            s < 35f -> g.tr("拦截熔岩弹", "Intercept Magma Bombs")
+            s < 66f -> g.tr("扫过喷口 · 关闭火幕", "Sweep Vents · Shut Down Fire Curtain")
+            s < 85f -> g.tr("急降 · 追上鲸犊", "Steep Dive · Catch Up to the Calf")
+            else -> g.tr("击穿封锁线", "Break Through the Blockade")
         }
         mines(5f, 4, 0, true)
         kites(13f, 6, 1f)
@@ -861,7 +869,7 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
     /** Five suspended sky-locks approach cleanly from high above/downrange at true physical scale. */
     private fun zenith(): Boolean {
         if (gates == 5) {
-            g.instruction = "天锁尽解 · 穿云而上"
+            g.instruction = g.tr("天锁尽解 · 穿云而上", "All Sky-Locks Broken · Ascend")
             // A late fifth lock still gets the whole approach from above the horizon.
             val approachAt = max(90f, nextGate - 2.8f)
             if (s >= approachAt) {
@@ -877,7 +885,7 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
                 val outer = solarPlate(sun)
                 solarArms(sun, 0, SUN_ARM_HP, active = false)
                 if (s >= 94f) {
-                    g.instruction = "日轮升起 · 留意赤色光束"
+                    g.instruction = g.tr("日轮升起 · 留意赤色光束", "Sunbird Rising · Watch Crimson Beams")
                     if (nextGate <= 103f) sweep(outer, 24, s - 101f, 1f, .67f)
                 }
             }
@@ -889,7 +897,8 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
         if (s >= 104f) return true
         val age = s - nextGate
         if (age < 0f) {
-            g.instruction = if (gates == 0) "攀上断塔 · 寻找天锁" else "天锁断开 · 继续攀升"
+            g.instruction = if (gates == 0) g.tr("攀上断塔 · 寻找天锁", "Climb Broken Spire · Find Sky-Locks")
+            else g.tr("天锁断开 · 继续攀升", "Sky-Lock Broken · Keep Climbing")
             return false
         }
         val n = 4 + gates
@@ -927,7 +936,8 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
         }
         g.bossActive = true
         g.bossHp = (4f - gates + (remaining + lock.hp.toFloat() / lock.maxHp) / (n + 1)) / 5f
-        g.instruction = if (remaining > 0) latches[gates] else cores[gates]
+        g.instruction = if (remaining > 0) g.tr(latches[gates], latchesEn[gates])
+        else g.tr(cores[gates], coresEn[gates])
         if (remaining == 0 && age > 1.8f) g.target(lock)
         val cycle = floor(age / 10f).toInt()
         sweep(lock, 16 + gates, age - 4.5f - 10f * cycle, sign * side(cycle), .48f + .053f * gates)
@@ -967,7 +977,7 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
         sun.roll = .17f * sin(.39f * drift) + 1.27f * rupture
         sun.trail = wheel
         if (fallenAt.isFinite()) {
-            g.instruction = "日冕坍缩 · 脱离火海"
+            g.instruction = g.tr("日冕坍缩 · 脱离火海", "Corona Collapsing · Clear the Fire")
             if (rupture >= 1f) sun.expired = true
             sun.flash = pulse(after, 0f, 1.6f, 5f, 11f)
             for (i in 1..6) {
@@ -1031,7 +1041,7 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
         val outer = solarPlate(sun)
         val first = solarArms(sun, 0, SUN_ARM_HP, active = s >= 6f)
         if (s < 6f) {
-            g.instruction = "逆光接近日轮"
+            g.instruction = g.tr("逆光接近日轮", "Approach the Sunbird Against the Glare")
             return false
         }
         val exposed = s >= 38f && first == 0
@@ -1077,14 +1087,17 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
             return false
         }
         g.instruction = when {
-            first > 0 -> "一层 · 扫过日轮外环四枚羽腕"
-            !exposed -> "等待日轮倾斜 · 拦截护卫"
-            !outer.expired -> "二层 · 击碎外层日冕炉壳"
-            s < 64f -> "远离日冕 · 击落护卫"
-            second > 0 -> "三层 · 外轮反转 · 摧毁内环羽腕"
-            inner != null && !inner.expired -> "三层 · 剥离内层日冕护膜"
-            s < 101f -> "拦截最后一队护卫"
-            else -> sunCountdown[ceil(141f - s).toInt().coerceIn(0, sunCountdown.lastIndex)]
+            first > 0 -> g.tr("一层 · 扫过日轮外环四枚羽腕", "Layer 1 · Sweep Four Outer Pinions")
+            !exposed -> g.tr("等待日轮倾斜 · 拦截护卫", "Await Wheel Tilt · Clear Escorts")
+            !outer.expired -> g.tr("二层 · 击碎外层日冕炉壳", "Layer 2 · Shatter Outer Corona Shell")
+            s < 64f -> g.tr("远离日冕 · 击落护卫", "Pull Clear of Corona · Down Escorts")
+            second > 0 -> g.tr("三层 · 外轮反转 · 摧毁内环羽腕", "Layer 3 · Wheel Reversing · Inner Pinions")
+            inner != null && !inner.expired -> g.tr("三层 · 剥离内层日冕护膜", "Layer 3 · Strip Inner Corona Shield")
+            s < 101f -> g.tr("拦截最后一队护卫", "Intercept the Final Escort Wing")
+            else -> {
+                val idx = ceil(141f - s).toInt().coerceIn(0, sunCountdown.lastIndex)
+                g.tr(sunCountdown[idx], sunCountdownEn[idx])
+            }
         }
         val emitter = core ?: inner ?: outer
         for (i in 0..11) {
@@ -1161,7 +1174,7 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
         wake.y2 = calf.y + cos(s)
         wake.z2 = calf.z + 7f
         wake.trail = 1f
-        g.listen(wake, 100 + phrase, dt, "凝望鲸犊 · 回应鲸歌", duration)
+        g.listen(wake, 100 + phrase, dt, g.tr("凝望鲸犊 · 回应鲸歌", "Gaze on the Calf · Answer Its Song"), duration)
     }
 
     /** A faint pair of streaks trails the pectoral fins, well below the
@@ -1208,6 +1221,6 @@ internal class GameSecondAct(private val g: Game, text: ObjectiveText) {
             val chorus = pulse(s - 1.15f * abs(i - 4), 48.5f, 52f, 57.5f, 63.5f)
             if (lift + chorus > 0f) finWake(w, lift + chorus)
         }
-        if (s >= 49f && s < 56f) g.instruction = "随鲸群飞向星海"
+        if (s >= 49f && s < 56f) g.instruction = g.tr("随鲸群飞向星海", "Fly with the Pod Toward the Stars")
     }
 }

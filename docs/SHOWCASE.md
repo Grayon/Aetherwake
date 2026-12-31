@@ -110,7 +110,7 @@
 
 **Android / Kotlin**　·　[PICO Spatial SDK 6.3.4](../gradle/libs.versions.toml)　·　API 35　·　`arm64-v8a`　·　`io.aetherwake.sky`
 
-[评审版构建配置](../app/build.gradle.kts)使用 `versionName = "2.4.0"`、`versionCode = 7`。Demo 沿用 Release 配置，以测试证书签名供侧载。
+[评审版构建配置](../app/build.gradle.kts)使用 `versionName = "2.5.0"`、`versionCode = 8`。Demo 沿用 Release 配置，以测试证书签名供侧载。
 
 | 职责 | 实现 |
 | --- | --- |
@@ -124,7 +124,7 @@
 
 ## 稳定性与性能优化摘要
 
-**测试覆盖**　49 组 JUnit 测试套件，**244 / 244** 项通过，0 失败、0 错误、0 跳过，覆盖完整 18 章战役、物理铁索解救编队、三轴飞龙预判姿态、眼追默认自动齐射、低头防误触与巨物速度校准回归。[全程自动化测试](../app/src/test/java/io/aetherwake/sky/GameTest.kt)在 24、72、90 Hz 三种模拟步长下均飞完 18 章。按本次发版记录，Release、Demo、Debug 构建与 `lintVital` 均通过，Demo 通过 `apksigner v2` 签名验证。
+**测试覆盖**　50 组 JUnit 测试套件，**248 / 248** 项通过，0 失败、0 错误、0 跳过，覆盖完整 18 章战役、中英双语自动切换与零中文泄漏回归、物理铁索解救编队、三轴飞龙预判姿态与巨物速度校准回归。[全程自动化测试](../app/src/test/java/io/aetherwake/sky/GameTest.kt)在 24、72、90 Hz 三种模拟步长下均飞完 18 章。按本次发版记录，Release、Demo、Debug 构建与 `lintVital` 均通过，Demo 通过 `apksigner v2` 签名验证。
 
 ### 稳定性与发版安全治理（15 项全覆盖）
 
@@ -145,14 +145,14 @@
 | 72 Hz | 151,200 | 4.069 µs | 8.966 µs | 8.422 µs |
 | 90 Hz | 189,000 | 3.999 µs | 8.201 µs | 7.015 µs |
 
-### 发布包审计（v2.4.0 / versionCode 7）
+### 发布包审计（v2.5.0 / versionCode 8）
 
 两包均为 `arm64-v8a`，`debuggable=false`，各含 3 DEX。`PreviewActivity=0`、`ui.tooling=0`、`compose.material=0 / material3=0`。声库 `flight.awfx` 与双耳滤波表 `flight.awhr` 均未压缩。
 
-- **评审侧载包**　`Aetherwake.apk` · 220.55 MiB
-  SHA-256 `b418fc1ea252b2f5eed7a3a890150c5013268e9a993e95f4abac0b498f7f21c3`
-- **商店发布未签名包**　`Aetherwake-release-unsigned.apk` · 220.54 MiB
-  SHA-256 `c38b43eeb6ce95d2f5d1adca6d3a5f258559af63be5fecb650a2221241c40ade`
+- **评审侧载包**　`Aetherwake.apk` · 220.59 MiB
+  SHA-256 `9912922bc6021550f288b7d8552a1e2f51acdd24fd2ab5a8026fb9eeda254796`
+- **商店发布未签名包**　`Aetherwake-release-unsigned.apk` · 220.58 MiB
+  SHA-256 `40cdd4122fcc953066ebbb25c4eda1d4714cf06da1b204a9f29be77d5631021d`
 
 ## 上架物料与体验入口
 

@@ -88,7 +88,7 @@ internal class GameOcean(private val g: Game) {
         )
         w.pitch = .34f * p * (1f - escort) + .06f + .4f * smoothPulse(t, 572f, 579f, 589f, 604f)
         w.roll = -.22f * cos(.8f * t) * (1f - .5f * escort)
-        if (t in 557f..564f) follow(w, 31, "注视蓝光 · 跟随鲸犊")
+        if (t in 557f..564f) follow(w, 31, g.tr("注视蓝光 · 跟随鲸犊", "Hold Gaze on Blue Light · Follow Calf"))
     }
 
     /** Free northern pod escort in Chapter 8 (北溟). Enters from below/left outside VR FOV. */
@@ -125,7 +125,7 @@ internal class GameOcean(private val g: Game) {
             val calf = whale(13.8f + 1.6f * i, cx, cy, cz, .14f * cos(phase) + .08f * lane, i)
             calf.pitch = .11f * sin(phase) - .24f * outOff + .14f * leadSong
             calf.roll = .16f * sin(.74f * phase)
-            if (i == 1 && t in 906.8f..915.5f) follow(calf, 35, "凝望掉队幼鲸 · 校准入海航向")
+            if (i == 1 && t in 906.8f..915.5f) follow(calf, 35, g.tr("凝望掉队幼鲸 · 校准入海航向", "Gaze on Straying Calf · Guide Dive"))
         }
     }
 
@@ -137,8 +137,8 @@ internal class GameOcean(private val g: Game) {
         val w = whale(GameKun.LENGTH, 0f, 0f, 0f, GameKun.SIDE)
         passagePose(w, t)
         if (t < 610f) g.wound(w, dt)
-        if (t in 574f..580f) follow(w, 32, "望向鲸眼 · 听它回应")
-        if (t in 593f..606f) follow(w, 33, "凝望鲸眼")
+        if (t in 574f..580f) follow(w, 32, g.tr("望向鲸眼 · 听它回应", "Look into Her Eye · Hear Her Answer"))
+        if (t in 593f..606f) follow(w, 33, g.tr("凝望鲸眼", "Meet Her Gaze"))
         return w
     }
 
@@ -212,7 +212,7 @@ internal class GameOcean(private val g: Game) {
                 line.y2 = calf.y + cos(f)
                 line.z2 = calf.z + 14f
                 line.trail = show
-                g.listen(line, call, dt, "跟随领航幼鲸 · 聆听鲸歌")
+                g.listen(line, call, dt, g.tr("跟随领航幼鲸 · 聆听鲸歌", "Follow Lead Calf · Listen to Song"))
             }
         }
     }

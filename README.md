@@ -35,20 +35,20 @@
 - **眼动追踪默认自动齐射 · 贴合深度锁定框与防误触操控**　接入 PICO OS 6 原生眼动与手势追踪（凝视防抖 + 扫视零延迟 + 眨眼防掉锁 + 精调锁定锥角），授权眼动后默认启用「自动齐射」；采用紧贴目标表面的立体锁定框与日出 HDR 辉光，并配备防误触低头控制栏与双手独立静置门控。
 - **三轴预判飞龙姿态 · 地平线恒稳 · 随时接管**　翼龙随航线前瞻主动滚转、俯仰爬升并联动颈脊翼尾姿态，同时保持眼前地平线水平以减轻晕动感。选「观看」随队巡航，按左手柄 **X** 就能接过缰绳。
 - **20 首原创管弦乐章 · 50 条音效 · 实时双耳声场**　Sound R2 保留了原版锁定、发射和巨鲲喷水声，命中与击破反馈提高 2 dB。基于 MIT KEMAR 测量数据的 HRTF 随转头实时更新，让你听出炮火和来弹的方位。
-- **原生 PICO Spatial · 100% 离线**　Kotlin 源码与精修 1024px PBR 原创资产一同开源，安装后无需账号或下载。当前源码验证覆盖 **49 组测试套件，244/244 全部通过**。
+- **原生 PICO Spatial · 中英双语 · 100% 离线**　Kotlin 源码与精修 1024px PBR 原创资产一同开源，桌面名称、大标题、18 章与全流程界面随系统语言自动切换中文（`逐鲸`）/ 英文（`Aetherwake`），安装后无需账号或下载。当前源码验证覆盖 **50 组测试套件，248/248 全部通过**。
 
 ---
 
 <a id="demo"></a>
 
-## 🎬 宣传视频 · Launch Trailer (v2.4.0)
+## 🎬 宣传视频 · Launch Trailer (v2.5.0)
 
 <div align="center">
 
-[![逐鲸 · Aetherwake 官方实机宣传片动图预览（点击观看或下载 1080p 有声完整版）](vibelab/assets/trailer_preview.gif)](https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-Trailer.mp4)
+[![逐鲸 · Aetherwake 官方实机宣传片动图预览（点击观看或下载 1080p 有声完整版）](vibelab/assets/trailer_preview.gif)](https://github.com/Grayon/Aetherwake/releases/download/v2.5.0/Aetherwake-Trailer.mp4)
 
-**▶ [观看 / 下载 1080p 官方实机宣传视频（帧级音画同步 · Sound R2 空间音效 · MP4）](https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-Trailer.mp4)** · **[直接下载 v2.4.0 侧载安装包（APK）](https://github.com/Grayon/Aetherwake/releases/download/v2.4.0/Aetherwake-v2.4.0.apk)**  
-*（上方为宣传片精选镜头的压缩动图预览，点击动图或链接可打开 GitHub Release `v2.4.0` 中的 1080p 无 UI 实机有声视频与安装包）*
+**▶ [观看 / 下载 1080p 官方实机宣传视频（帧级音画同步 · Sound R2 空间音效 · MP4）](https://github.com/Grayon/Aetherwake/releases/download/v2.5.0/Aetherwake-Trailer.mp4)** · **[直接下载 v2.5.0 侧载安装包（APK）](https://github.com/Grayon/Aetherwake/releases/download/v2.5.0/Aetherwake-v2.5.0.apk)**  
+*（上方为宣传片精选镜头的压缩动图预览，点击动图或链接可打开 GitHub Release `v2.5.0` 中的 1080p 无 UI 实机有声视频与安装包）*
 
 </div>
 
@@ -192,9 +192,9 @@ pico-cli app launch io.aetherwake.sky --device '<serial>'
 
 ### 实测工程与性能指标 · Verified Quality Metrics
 
-| v2.4.0 发版记录 | 实测结果 |
+| v2.5.0 发版记录 | 实测结果 |
 | :--- | :--- |
-| JVM 自动化 | **49 组测试套件 / 244/244 全部通过**（含物理四段悬链铁索解救编队、近距旗舰撞断演出、飞龙三轴预判姿态、全 18 章巨物速度校准、眼追默认自动齐射与低头防误触回归）。在 24、72、90 Hz 三种步长下均[飞完十八章](app/src/test/java/io/aetherwake/sky/GameTest.kt) |
+| JVM 自动化 | **50 组测试套件 / 248/248 全部通过**（新增中英双语自动切换、全英文战役零中文泄漏与热路径字符串复用回归，涵盖物理悬链铁索解救编队、三轴预判姿态与全 18 章巨物速度校准）。在 24、72、90 Hz 三种步长下均[飞完十八章](app/src/test/java/io/aetherwake/sky/GameTest.kt) |
 | [满载双耳音频](app/src/test/java/io/aetherwake/sky/content/AudioBudgetTest.kt) | 48 kHz，24 路移动 HRTF 声部与 2 路变速配乐，连续 1,536 块。每块 480 帧，渲染 p99 **`1.72 ms`**，0 块超出 10 ms 预算 |
 | [全程飞行模拟](app/src/test/java/io/aetherwake/sky/RouteBudgetTest.kt) | 90 Hz 步长，189,000 步，平均每步 **`3.999 µs`**，仅计输入读取与模拟 |
 | [Release APK 审计](docs/SHOWCASE.md) | **零 Material / 零 `PreviewActivity` / 3 DEX**，Material3 同为零，`flight.awfx` 与 `flight.awhr` 均未压缩 |
@@ -209,7 +209,7 @@ pico-cli app launch io.aetherwake.sky --device '<serial>'
 
 | 模块 | 实现与设计 |
 | :--- | :--- |
-| 全空间舞台 | [Main.kt](app/src/main/java/io/aetherwake/sky/Main.kt) 用 `DefaultStage` 与 `PicoTheme` 承载主场景。[HomeStage.kt](app/src/main/java/io/aetherwake/sky/content/HomeStage.kt) 管理生命周期，[Panels.kt](app/src/main/java/io/aetherwake/sky/content/Panels.kt) 将菜单、仪表、控制栏分置于三块 SpatialUI 面板 |
+| 全空间舞台 | [Main.kt](app/src/main/java/io/aetherwake/sky/Main.kt) 用 `DefaultStage` 与 `PicoTheme` 承载主场景。[HomeStage.kt](app/src/main/java/io/aetherwake/sky/content/HomeStage.kt) 管理生命周期，[AppLanguage.kt](app/src/main/java/io/aetherwake/sky/AppLanguage.kt) 与 [SystemLocale.kt](app/src/main/java/io/aetherwake/sky/content/SystemLocale.kt) 负责中英双语自动切换，[Panels.kt](app/src/main/java/io/aetherwake/sky/content/Panels.kt) 将菜单、仪表、控制栏分置于三块 SpatialUI 面板 |
 | 飞行与输入 | [FlightSession.kt](app/src/main/java/io/aetherwake/sky/content/FlightSession.kt) 采集头显、眼动与手柄快照，[DeckInput.kt](app/src/main/java/io/aetherwake/sky/content/DeckInput.kt) 负责低头控制栏防误触与双手静置门控，[SweepAim.kt](app/src/main/java/io/aetherwake/sky/content/SweepAim.kt) 把拖动投影到瞄准平面。[Game.step()](app/src/main/java/io/aetherwake/sky/Game.kt) 只依赖输入与时间增量，可在 JVM 中重演整场飞行 |
 | 战役与战斗 | [GameConvoy.kt](app/src/main/java/io/aetherwake/sky/GameConvoy.kt) 与 [GameRoute.kt](app/src/main/java/io/aetherwake/sky/GameRoute.kt) 调度捕鲸牵引编队、铁索断落与多层 Boss，[GameOcean.kt](app/src/main/java/io/aetherwake/sky/GameOcean.kt) 安排鲸群近遇，[GameSecondAct.kt](app/src/main/java/io/aetherwake/sky/GameSecondAct.kt) 以章内时间推进后十章。[GameCombat.kt](app/src/main/java/io/aetherwake/sky/GameCombat.kt) 让每枚导弹相隔 36 毫秒离翼 |
 | 模型与动作 | [FlightWorld.kt](app/src/main/java/io/aetherwake/sky/content/FlightWorld.kt) 预载 58 个 GLB，按模型复用 ECS 实例。[GameKun.kt](app/src/main/java/io/aetherwake/sky/GameKun.kt) 以角膜表面定位近景，[Silk.kt](app/src/main/java/io/aetherwake/sky/content/Silk.kt) 每秒计算 96 次红巾的风力与约束 |

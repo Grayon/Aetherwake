@@ -43,7 +43,9 @@ import com.pico.spatial.ui.foundation.dsl.WindowContainerSize
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
 import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
+import io.aetherwake.sky.AppLanguage
 import io.aetherwake.sky.R
+import io.aetherwake.sky.pick
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -103,18 +105,20 @@ internal fun rememberSpecimenLauncher(paused: Boolean): () -> Unit {
 // original bind pose, and transform only parents outside the imported hierarchy.
 private enum class Exhibit(
     val title: String, val model: String, val yaw: Float, val pitch: Float,
-    val centre: Vector3, val extent: Vector3,
+    val centre: Vector3, val extent: Vector3, val titleEn: String,
 ) {
     KUN("巨鲲", "flight/whale", 1.98f, .26f,
-        Vector3(0f, -.098f, .043f), Vector3(.541f, .226f, 1.004f)),
+        Vector3(0f, -.098f, .043f), Vector3(.541f, .226f, 1.004f), "Sky Whale"),
     SHIP("战舰", "flight/dreadnought", 1.11f, .39f,
-        Vector3(0f, .092f, 0f), Vector3(.189f, .217f, 1.002f)),
+        Vector3(0f, .092f, 0f), Vector3(.189f, .217f, 1.002f), "Warship"),
     BELL("水母", "abyss/jelly", .39f, -.14f,
-        Vector3(0f, -.502f, 0f), Vector3(.54f, 1f, .465f)),
+        Vector3(0f, -.502f, 0f), Vector3(.54f, 1f, .465f), "Jellyfish"),
     RAY("巨鳐", "abyss/ray", .36f, .72f,
-        Vector3(0f, .038f, .294f), Vector3(1.002f, .23f, .695f)),
+        Vector3(0f, .038f, .294f), Vector3(1.002f, .23f, .695f), "Giant Ray"),
     SUN("日轮", "abyss/eclipse", -.17f, .12f,
-        Vector3(0f, -.163f, .021f), Vector3(1.002f, 1.166f, .31f)),
+        Vector3(0f, -.163f, .021f), Vector3(1.002f, 1.166f, .31f), "Sunbird");
+
+    fun title(lang: AppLanguage = AppLanguage.ZH): String = lang.pick(title, titleEn)
 }
 
 /** Both clipping boxes in metres, relative to an untransformed SpatialView child. */
@@ -317,7 +321,8 @@ private val greyInk = Color(0xFFC1D3DF)
 private val nightInk = Color(0xFF071326)
 private val brushType = FontFamily(Font(R.font.brush))
 private val bookType = FontFamily(Font(R.font.serif))
-private val views = listOf("正面", "侧面", "背面", "俯视")
+private val viewsZh = listOf("正面", "侧面", "背面", "俯视")
+private val viewsEn = listOf("Front", "Side", "Back", "Top")
 
 private class Orbit(val item: Exhibit) {
     var yaw by mutableFloatStateOf(item.yaw)
@@ -361,15 +366,15 @@ private class Orbit(val item: Exhibit) {
 }
 
 @Composable
-private fun Inscription(text: String, size: Int, colour: Color, brush: Boolean = false) {
-    Text(text, color = colour,
+private fun Inscription(text: String, size: Int, colour: Color, brush: Boolean = false, spacing: Int = 2) {
+    Text(text, color = colour, maxLines = 1, softWrap = false,
         style = PicoTheme.typography.titleMedium.copy(
             fontFamily = if (brush) brushType else bookType,
-            fontSize = size.sp, lineHeight = (size * 1.32f).sp, letterSpacing = 2.sp))
+            fontSize = size.sp, lineHeight = (size * 1.32f).sp, letterSpacing = spacing.sp))
 }
 
 @Composable
-private fun RowScope.Selector(title: String, active: Boolean, large: Boolean, select: () -> Unit) {
+private fun RowScope.Selector(title: String, active: Boolean, large: Boolean, lang: AppLanguage, select: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     val fill = if (active) goldInk.copy(alpha = .15f) else nightInk.copy(alpha = .22f)
     val rim = if (active) goldInk.copy(alpha = .45f) else paperInk.copy(alpha = .14f)
@@ -388,7 +393,8 @@ private fun RowScope.Selector(title: String, active: Boolean, large: Boolean, se
         contentAlignment = Alignment.Center
     ) {
         val tone = if (active) goldInk else if (large) paperInk else greyInk
-        Inscription(title, if (large) 42 else 35, tone)
+        val fontSize = if (lang.isZh) (if (large) 42 else 35) else (if (large) 30 else 28)
+        Inscription(title, fontSize, tone, spacing = if (lang.isZh) 2 else 0)
         if (active) {
             Box(
                 Modifier.align(Alignment.BottomCenter)
@@ -402,21 +408,21 @@ private fun RowScope.Selector(title: String, active: Boolean, large: Boolean, se
 }
 
 @Composable
-private fun Header(index: Int) {
+private fun Header(index: Int, lang: AppLanguage) {
     val navigator = LocalSpatialNavigator.current
     Row(Modifier.fillMaxWidth().height(132.dp), verticalAlignment = Alignment.CenterVertically) {
-        Inscription("生灵图鉴", 64, paperInk, true)
+        Inscription(lang.pick("生灵图鉴", "Bestiary"), if (lang.isZh) 64 else 58, paperInk, lang.isZh, if (lang.isZh) 2 else 1)
         Spacer(Modifier.width(32.dp))
         Inscription("0${index + 1} / 05", 32, goldInk)
         Spacer(Modifier.weight(1f))
-        Inscription("拖动旋转", 34, greyInk)
+        Inscription(lang.pick("拖动旋转", "Drag to Rotate"), if (lang.isZh) 34 else 28, greyInk, spacing = if (lang.isZh) 2 else 0)
         Spacer(Modifier.width(36.dp))
         Box(
             Modifier.size(91.dp)
                 .clip(CircleShape)
                 .background(nightInk.copy(alpha = .35f), CircleShape)
                 .border(1.dp, goldInk.copy(alpha = .44f), CircleShape)
-                .semantics { contentDescription = "关闭" }
+                .semantics { contentDescription = lang.pick("关闭", "Close") }
                 .spatialHoverEffect()
                 .clickable(role = Role.Button) { navigator.closeWindowContainer() },
             contentAlignment = Alignment.Center
@@ -430,7 +436,7 @@ private fun Header(index: Int) {
 }
 
 @Composable
-private fun Display(window: IntSize, orbit: Orbit, retry: () -> Unit) {
+private fun Display(window: IntSize, orbit: Orbit, lang: AppLanguage, retry: () -> Unit) {
     val context = LocalContext.current
     val cabinet = remember { Cabinet(orbit.item) }
     var field by remember { mutableStateOf(IntSize.Zero) }
@@ -441,7 +447,7 @@ private fun Display(window: IntSize, orbit: Orbit, retry: () -> Unit) {
         if (!cabinet.failed) {
             SpatialView(
                 modifier = Modifier.fillMaxSize().onSizeChanged { field = it }
-                    .semantics { contentDescription = orbit.item.title }
+                    .semantics { contentDescription = orbit.item.title(lang) }
                     .pointerInput(cabinet) {
                         detectSpatialDragGesture(context) { drag ->
                             if (cabinet.ready && size.width > 0 && size.height > 0) {
@@ -464,14 +470,16 @@ private fun Display(window: IntSize, orbit: Orbit, retry: () -> Unit) {
                     .clickable(role = Role.Button, onClick = retry),
                 contentAlignment = Alignment.Center
             ) {
-                Inscription("重试", 37, goldInk)
+                Inscription(lang.pick("重试", "Retry"), if (lang.isZh) 37 else 32, goldInk, spacing = if (lang.isZh) 2 else 0)
             }
-        } else if (!cabinet.ready) Inscription("载入中", 35, greyInk)
+        } else if (!cabinet.ready) Inscription(lang.pick("载入中", "Loading…"), if (lang.isZh) 35 else 30, greyInk, spacing = if (lang.isZh) 2 else 0)
     }
 }
 
 @Composable
 private fun Gallery(bounds: Modifier) {
+    val lang = rememberAppLanguage()
+    val views = if (lang.isZh) viewsZh else viewsEn
     var window by remember { mutableStateOf(IntSize.Zero) }
     var selected by remember { mutableStateOf(Exhibit.KUN) }
     var retry by remember { mutableIntStateOf(0) }
@@ -483,13 +491,13 @@ private fun Gallery(bounds: Modifier) {
         .border(1.dp, goldInk.copy(alpha = .34f), rim)
         .padding(horizontal = 52.dp, vertical = 27.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Header(selected.ordinal)
+        Header(selected.ordinal, lang)
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            key(selected, retry) { Display(window, orbit) { retry++ } }
+            key(selected, retry) { Display(window, orbit, lang) { retry++ } }
         }
         Row(Modifier.fillMaxWidth(.74f), verticalAlignment = Alignment.CenterVertically) {
             views.forEachIndexed { i, label ->
-                Selector(label, orbit.preset == i, false) { orbit.preset = i }
+                Selector(label, orbit.preset == i, false, lang) { orbit.preset = i }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -498,7 +506,7 @@ private fun Gallery(bounds: Modifier) {
         Spacer(Modifier.height(12.dp))
         Row(Modifier.fillMaxWidth()) {
             for (item in Exhibit.entries) {
-                Selector(item.title, selected == item, true) {
+                Selector(item.title(lang), selected == item, true, lang) {
                     if (item == selected) orbit.preset = views.size else selected = item
                 }
             }

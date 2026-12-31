@@ -98,30 +98,30 @@ internal class GameRoute(private val g: Game) {
         }
 
         when {
-            t >= 45f && t < 51.5f -> g.instruction = "眼追或转头瞄准 · 等待敌机出现标记"
+            t >= 45f && t < 51.5f -> g.instruction = g.tr("眼追或转头瞄准 · 等待敌机出现标记", "Aim with Eyes or Head · Await Markers")
             t in 51.5f..66f -> g.instruction = when {
-                g.assisted -> "眼追或转头扫过标记 · 自动齐射"
-                g.lockCount == Game.MAX_LOCKS -> "锁定已满 · 松开发射导弹"
-                g.locked -> "保持捏住继续扫锁 · 松开发射导弹"
-                g.bestChain > 0 -> "捏住或按住一次可连扫八锁 · 松开齐射"
-                else -> "单手捏住不放眼追扫锁 · 或按住扳机/拖动"
+                g.assisted -> g.tr("眼追或转头扫过标记 · 自动齐射", "Sweep Across Markers · Auto-Salvo")
+                g.lockCount == Game.MAX_LOCKS -> g.tr("锁定已满 · 松开发射导弹", "Max Locks · Release to Fire Salvo")
+                g.locked -> g.tr("保持捏住继续扫锁 · 松开发射导弹", "Keep Holding to Chain · Release to Fire")
+                g.bestChain > 0 -> g.tr("捏住或按住一次可连扫八锁 · 松开齐射", "Hold Once to Chain 8 Locks · Release")
+                else -> g.tr("单手捏住不放眼追扫锁 · 或按住扳机/拖动", "Pinch & Sweep · Hold Trigger or Drag")
             }
-            t in 68f..76f -> g.instruction = "扫过标记 · 拦截来弹"
-            t in 94f..98.5f -> g.instruction = "穿过石拱 · 远方锁链舰队正押送巨鲸"
-            t in 128f..136f -> g.instruction = "舰队后卫侦察舰脱离编队 · 迎击突围"
-            t in 154f..161f -> g.instruction = "潜入风暴 · 追上受缚巨鲸"
-            t in 164f..178f -> g.instruction = "伴飞受缚巨鲸 · 沿锁链追踪上方牵引飞艇"
-            t in 183f..198f -> g.instruction = "拦截飞艇起飞的护卫群"
-            t in 209f..221f -> g.instruction = "右转爬升 · 飞向第一艘牵引飞艇"
-            t in 312f..325f -> g.instruction = "循鲸背转向 · 追击第三艘重型飞艇"
-            t in 405f..417f -> g.instruction = "俯冲穿过舰腹 · 绕至左舷"
-            t in 495f..506f -> g.instruction = "拦截残余护卫 · 护送自由巨鲸"
-            t in 513f..526f -> g.instruction = "伴随巨鲸向上冲破云海"
-            t in 530f..536f -> g.instruction = "追随巨鲸冲出风暴"
-            t in 780f..804.5f -> g.instruction = "闯入北溟哨线 · 击碎浮空雷链"
-            t in 804.5f..841.5f -> g.instruction = "摧毁信标炮塔 · 阻断极光扫射"
-            t in 869f..903f -> g.instruction = "护卫北迁鲸群 · 拦截高空追兵"
-            t in 918f..924f -> g.instruction = "穿越极光云隙 · 接近北溟天闸"
+            t in 68f..76f -> g.instruction = g.tr("扫过标记 · 拦截来弹", "Sweep Markers · Intercept Shots")
+            t in 94f..98.5f -> g.instruction = g.tr("穿过石拱 · 远方锁链舰队正押送巨鲸", "Through the Arch · Fleet Tows the Whale")
+            t in 128f..136f -> g.instruction = g.tr("舰队后卫侦察舰脱离编队 · 迎击突围", "Rearguard Corvette Breaking Off · Engage")
+            t in 154f..161f -> g.instruction = g.tr("潜入风暴 · 追上受缚巨鲸", "Dive into Storm · Catch Chained Whale")
+            t in 164f..178f -> g.instruction = g.tr("伴飞受缚巨鲸 · 沿锁链追踪上方牵引飞艇", "Fly Beside Whale · Trace Chains Above")
+            t in 183f..198f -> g.instruction = g.tr("拦截飞艇起飞的护卫群", "Intercept Escort Wing Launching Ahead")
+            t in 209f..221f -> g.instruction = g.tr("右转爬升 · 飞向第一艘牵引飞艇", "Bank Right & Climb · First Tow Airship")
+            t in 312f..325f -> g.instruction = g.tr("循鲸背转向 · 追击第三艘重型飞艇", "Turn Over Whale · Pursue Heavy Airship")
+            t in 405f..417f -> g.instruction = g.tr("俯冲穿过舰腹 · 绕至左舷", "Dive Under Hull · Come Around Port")
+            t in 495f..506f -> g.instruction = g.tr("拦截残余护卫 · 护送自由巨鲸", "Clear Remaining Escorts · Guard Whale")
+            t in 513f..526f -> g.instruction = g.tr("伴随巨鲸向上冲破云海", "Ascend Through the Clouds Together")
+            t in 530f..536f -> g.instruction = g.tr("追随巨鲸冲出风暴", "Break Free of the Storm Together")
+            t in 780f..804.5f -> g.instruction = g.tr("闯入北溟哨线 · 击碎浮空雷链", "Breach Polar Line · Clear Mine Chains")
+            t in 804.5f..841.5f -> g.instruction = g.tr("摧毁信标炮塔 · 阻断极光扫射", "Destroy Beacon Turrets · Stop Beams")
+            t in 869f..903f -> g.instruction = g.tr("护卫北迁鲸群 · 拦截高空追兵", "Guard Migrating Pod · Intercept Raiders")
+            t in 918f..924f -> g.instruction = g.tr("穿越极光云隙 · 接近北溟天闸", "Cross Aurora Rift · Approach Sky-Gate")
         }
 
         // Update unified 3D whale + tethered captor airships before formations so escort drones
@@ -404,7 +404,7 @@ internal class GameRoute(private val g: Game) {
             }
         }
         if (destroyed < count && p < .78f && g.instruction.isEmpty()) {
-            g.instruction = text.progress("摧毁后卫舰舰炮", destroyed, count)
+            g.instruction = text.progress(g.tr("摧毁后卫舰舰炮", "Destroy Corvette Guns"), destroyed, count)
         }
         if (p >= .80f && hull.fired == 0) {
             hull.fired++
@@ -428,9 +428,13 @@ internal class GameRoute(private val g: Game) {
     private var pylonAngle = 0f
     // Build the bounded readouts before flight, including every possible second from 925.8.
     private val pylonStatus = Array(5) { text.progress("一层 · 击碎四枚极光旋锁", it, 4) }
+    private val pylonStatusEn = Array(5) { ObjectiveText().progress("Layer 1 · Break Four Aurora Locks", it, 4) }
     private val gateOuter = Array(25) { text.countdown("二层 · 击破天闸外甲", it) }
+    private val gateOuterEn = Array(25) { ObjectiveText().countdown("Layer 2 · Breach Gate Outer Armor", it) }
     private val gateInner = Array(25) { text.countdown("三层 · 击碎内压闸膜", it) }
+    private val gateInnerEn = Array(25) { ObjectiveText().countdown("Layer 3 · Shatter Inner Gate Seal", it) }
     private val gateCore = Array(25) { text.countdown("核心 · 击穿天闸极光核心", it) }
+    private val gateCoreEn = Array(25) { ObjectiveText().countdown("Core · Pierce Sky-Gate Core", it) }
 
     /** Stage 8A: High-latitude polar glacier spires advancing cleanly from 178 m past the viewer. */
     private fun polarCorridor() {
@@ -604,8 +608,8 @@ internal class GameRoute(private val g: Game) {
         }
         if (p in .18f.. .80f) {
             g.instruction = if (destroyed < totalGuns) {
-                text.progress("迎击双舷猎舰 · 摧毁舷炮", destroyed, totalGuns)
-            } else "双舰失能 · 突入极光航道"
+                text.progress(g.tr("迎击双舷猎舰 · 摧毁舷炮", "Engage Twin Corvettes · Clear Guns"), destroyed, totalGuns)
+            } else g.tr("双舰失能 · 突入极光航道", "Corvettes Disabled · Enter Aurora Lane")
         }
         return leadHull
     }
@@ -657,7 +661,7 @@ internal class GameRoute(private val g: Game) {
         val endSink = smoothRamp(t, 959f, 964.5f)
         val sink = max(collapse, endSink)
         if (defeated && collapse >= 1f) {
-            g.instruction = "北溟天闸洞开 · 迎归极光鲸群"
+            g.instruction = g.tr("北溟天闸洞开 · 迎归极光鲸群", "Sky-Gate Open · Lead the Pod Through")
             return null
         }
 
@@ -681,7 +685,7 @@ internal class GameRoute(private val g: Game) {
         val outer = g.actor(COVER, 0, 6.5f, dt, outerHp, 924)
         outer.place(hubX, hubY, hubZ)
         if (defeated) {
-            g.instruction = "北溟天闸洞开 · 迎归极光鲸群"
+            g.instruction = g.tr("北溟天闸洞开 · 迎归极光鲸群", "Sky-Gate Open · Lead the Pod Through")
             if (command.fired == 0 && after >= .35f) {
                 command.fired = 1
                 g.blast(command, 22f)
@@ -752,7 +756,7 @@ internal class GameRoute(private val g: Game) {
             if (livePylons == 0) gateBraces(hub)
         }
         if (t < 925.8f) {
-            g.instruction = "极光风暴汇聚 · 北溟天闸逼近"
+            g.instruction = g.tr("极光风暴汇聚 · 北溟天闸逼近", "Aurora Storm Gathering · Gate Ahead")
             return command
         }
 
@@ -766,7 +770,7 @@ internal class GameRoute(private val g: Game) {
             g.bossActive = false
             g.blast(core, 24f)
             g.blast(command, 20f)
-            g.instruction = "北溟天闸洞开 · 迎归极光鲸群"
+            g.instruction = g.tr("北溟天闸洞开 · 迎归极光鲸群", "Sky-Gate Open · Lead the Pod Through")
             return command
         }
 
@@ -776,22 +780,22 @@ internal class GameRoute(private val g: Game) {
         when {
             livePylons > 0 -> {
                 beamSource = outer
-                g.instruction = pylonStatus[4 - livePylons]
+                g.instruction = g.tr(pylonStatus[4 - livePylons], pylonStatusEn[4 - livePylons])
             }
             !outer.expired -> {
                 beamSource = outer
                 g.target(outer)
-                g.instruction = gateOuter[left]
+                g.instruction = g.tr(gateOuter[left], gateOuterEn[left])
             }
             inner != null && !inner.expired -> {
                 beamSource = inner
                 g.target(inner)
-                g.instruction = gateInner[left]
+                g.instruction = g.tr(gateInner[left], gateInnerEn[left])
             }
             else -> {
                 beamSource = core!!
                 g.target(core)
-                g.instruction = gateCore[left]
+                g.instruction = g.tr(gateCore[left], gateCoreEn[left])
             }
         }
         if (t >= deadline) failed = true

@@ -1,8 +1,8 @@
 # Vibe Lab 上架与 GitHub 单快照核对清单
 
-**逐鲸 · Aetherwake**　｜　Grayon　｜　中国区首发　｜　`io.aetherwake.sky`　｜　`2.4.0`
+**逐鲸 · Aetherwake**　｜　Grayon　｜　中国区首发　｜　`io.aetherwake.sky`　｜　`2.5.0`
 
-> **版本已对齐。** [应用构建配置](../app/build.gradle.kts)声明 `versionName = "2.4.0"`、`versionCode = 7`。已从 Demo 和 Release 的 APK 清单读回相同的包名、版本名与版本码。
+> **版本已对齐。** [应用构建配置](../app/build.gradle.kts)声明 `versionName = "2.5.0"`、`versionCode = 8`。已从 Demo 和 Release 的 APK 清单读回相同的包名、版本名与版本码。
 
 [商店文案](STORE_COPY.md) · [作品展示与包摘要](../docs/SHOWCASE.md) · [构建指南](../README.md) · [第三方开源许可声明](../THIRD_PARTY_NOTICES.md)
 
@@ -18,9 +18,9 @@
 | `app.name` | 15 / 50 | 逐鲸 · Aetherwake，与启动器名称一致 |
 | `app.slogan` | 24 / 80 | 骑上翼龙，穿过一整场风暴，去一头鲸的眼里看日出。 |
 | `app.description` | 752 / 1,000 | 参赛前缀、段落与空行一致 |
-| `version.name` | 5 / 50 | `2.4.0` |
-| `version.notes` | 329 / 1,000 | 玩家更新说明 |
-| `version.review_notes` | 689 / 1,000 | 四站评审路线 |
+| `version.name` | 5 / 50 | `2.5.0` |
+| `version.notes` | 241 / 1,000 | 玩家更新说明 |
+| `version.review_notes` | 728 / 1,000 | 四站评审路线 |
 
 - [x] 分类 `game`，唯一标签 `vibelab_server_vibe_app_tag_action_shooter`。技术栈为 `android_spatial`，设备能力为 `[controller_support, hand_tracking, eye_tracking]`，开发工具与模型为 `Codex CLI` 和 `GPT-6.3-Astra`，`teammates` 为空数组。
 - [x] 可见性为 `public`，未填写 `version.contact_email` 和 `build.commit_sha`。首发时 CLI 从当前 Git HEAD 读取源码版本。
@@ -45,10 +45,10 @@
 ./gradlew assembleDebug lintVitalRelease lintVitalDemo
 ```
 
-- [x] **自动化测试**　49 组 JUnit 套件，**244 / 244** 通过，0 失败、0 错误、0 跳过。包含原有战役与稳定性回归测试，以及物理铁索解救演出、三轴预判姿态、眼追默认自动齐射与全 18 章巨物尺度速度校准测试。
+- [x] **自动化测试**　50 组 JUnit 套件，**248 / 248** 通过，0 失败、0 错误、0 跳过。新增中英双语自动切换、全英文战役零中文泄漏与热路径复用回归测试。
 - [x] **战役与专项回归**　[全程测试](../app/src/test/java/io/aetherwake/sky/GameTest.kt)在 24、72、90 Hz 模拟步长下均走完 18 章，在 2,100 秒胜利。扫锁、锁定音、双耳混音、生命周期、[音频负载](../app/src/test/java/io/aetherwake/sky/content/AudioBudgetTest.kt)与[全程模拟基准](../app/src/test/java/io/aetherwake/sky/RouteBudgetTest.kt)均通过。模拟步长不代表头显实测帧率。
 - [x] **构建与签名**　按本次发版记录，Release、Demo、Debug 和 `lintVital` 通过。评审侧载包 `Aetherwake.apk` 使用测试证书，`apksigner v2` 验证通过。商店候选包 `Aetherwake-release-unsigned.apk` 未签名。两包的大小与 SHA-256 见[发布包审计](../docs/SHOWCASE.md)。
-- [x] **双包审计**　两包均为 `io.aetherwake.sky`、`2.4.0`、`versionCode=7`、`arm64-v8a`、`debuggable=false`，各含 3 DEX。`ui-tooling=0`、`PreviewActivity=0`、`compose.material=0 / material3=0`。音频资源 `flight.awfx`、`flight.awhr` 均未压缩，随包音频署名和两份字体许可均与源文件逐字节一致。
+- [x] **双包审计**　两包均为 `io.aetherwake.sky`、`2.5.0`、`versionCode=8`、`arm64-v8a`、`debuggable=false`，各含 3 DEX。`ui-tooling=0`、`PreviewActivity=0`、`compose.material=0 / material3=0`。音频资源 `flight.awfx`、`flight.awhr` 均未压缩，随包音频署名和两份字体许可均与源文件逐字节一致。
 - [ ] 核对正式分发签名与证书归属。代码或资源改动后重建，重读最终 APK 清单并复验签名、哈希和包内容。
 - [ ] 在干净安装环境断网冷启动，确认无登录或在线下载提示。进入「云隘」「鲸歌」「沉城」「蚀日」「星归」，检查模型、音乐、音效和选章，再离线重启检查本机进度。
 
@@ -118,6 +118,6 @@ git rev-parse github-release
 
 ### 商店回归
 
-- [ ] 待平台明确显示已上架后，在目标地区的商店重新查找「逐鲸 · Aetherwake」。核对 Grayon 署名、图标裁切、横幅、详情宣传图顺序、视频播放和音画同步。逐字检查文案、参赛前缀及 `2.4.0` 版本说明。
+- [ ] 待平台明确显示已上架后，在目标地区的商店重新查找「逐鲸 · Aetherwake」。核对 Grayon 署名、图标裁切、横幅、详情宣传图顺序、视频播放和音画同步。逐字检查文案、参赛前缀及 `2.5.0` 版本说明。
 - [ ] 从商店新下载并安装，核对包名、版本和启动器图标。下载完成后断网首启，重走四站评审路线。若有可升级的旧版，再复核覆盖升级、存档、音量与辅助偏好。
 - [ ] 对照已验收的候选包复测齐射、接管、选章、鲸歌和结算。归档脱敏后的商店链接、版本、快照 SHA、审核结论和回归结果。出现差异时保留复现步骤与游戏秒，修复后用同一路线复测。
